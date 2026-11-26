@@ -255,13 +255,27 @@ export function MessageList({
   const readNearNow = useRef(readNear)
   readNearNow.current = readNear
 
+  const lastTop = useRef(0)
   const onScroll = useCallback(() => {
     const el = ref.current
     if (!el) return
+    const up = el.scrollTop < lastTop.current - 0.5
+    lastTop.current = el.scrollTop
     // The buttons' own moves are not the reader scrolling: they neither let go of the chat's end nor
     // take it up (the buttons do that themselves), and read nothing in on the way.
     const own = glide.current !== null
-    if (!own) setStick(el.scrollHeight - el.scrollTop - el.clientHeight < 80)
+    if (!own) {
+      // Scrolled up, by however little: the chat stops following its end at once, before the scroll
+      // to the end queued for this frame (below) would take it back down; scrolled back down to its
+      // end, it follows again. Before 1.0.76 it went on following within 80 px of the end, so while
+      // an answer was being written every update pulled a gentle swipe up back down to the end
+      // (measured 2026-11-26). The end getting shorter moves the chat up too, but leaves it there.
+      if (atScrollEnd(el)) setStick(true)
+      else if (up) {
+        followRef.current = false
+        setStick(false)
+      }
+    }
     // A row kept in place while rows are read in above it moves with the reader's own scrolling.
     const kept = anchor.current
     const keptRow = kept && rowElement(el, kept.id)

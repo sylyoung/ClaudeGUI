@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.0.76 — 2026-11-26
+
+### Scrolling up from the end of a chat
+
+- While an answer was being written, scrolling up from the end of the chat was hard. The chat kept
+  following new output as long as it was within 80 pixels of the end, and every update moved it
+  back down. A slow swipe upward was undone before it got past those 80 pixels. In a test with
+  updates every 50 ms, swipes of 120 to 200 pixels stayed within 28 pixels of the end.
+- Scrolling up by any amount now stops the chat from following, and the chat stays where you put it.
+  In the same test, every swipe moved the chat its full distance.
+- The chat follows again when you scroll back down to the very end or press the latest-message
+  button. Before, it took up following within 80 pixels of the end, so scrolling down a little near
+  the end made it jump the rest of the way.
+- The ↑ ↓ prompt buttons and the latest-message button work as before.
+- This is a window-only change. Applying the update does not require replacing the session host
+  or restarting running chats.
+
 ## 1.0.75 — 2026-11-16
 
 ### Consistent model names
