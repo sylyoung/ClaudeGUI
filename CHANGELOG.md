@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.0.77 — 2026-11-29
+
+### Current provider model choices
+
+- Both native Claude selectors now include Fable 5.2, Opus 5.5, Sonnet 5.5 and Haiku 5.5.
+  The new-session dialog and the chat selector share one list; previously their separate lists
+  still offered older Sonnet and Haiku releases.
+- Current concrete Claude IDs remain available when an older running CLI reports only its earlier
+  catalog. Its aliases, descriptions and previously supported choices are retained.
+- GPT, DeepSeek and Kimi choices continue to come from their provider catalogs. GPT models also
+  require the local bridge to advertise them; updating the window alone cannot add bridge support.
+  Existing chats keep their chosen models and provider defaults.
+- This is a window-only change. Applying it does not require replacing the session host or
+  restarting running chats.
+
 ## 1.0.76 — 2026-11-26
 
 ### Scrolling up from the end of a chat

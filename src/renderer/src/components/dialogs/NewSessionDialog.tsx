@@ -3,12 +3,12 @@ import { FolderOpen } from 'lucide-react'
 import type { EffortLevel, PermissionMode } from '@shared/types'
 import { useStore } from '@/store'
 import { Modal } from '../common/Modal'
-import { modelLabel, shortenPath } from '@/lib/format'
+import { shortenPath } from '@/lib/format'
 import { decodeModelChoice, listedModels, providerModelOption } from '@/lib/providers'
+import { CLAUDE_MODELS, claudeModelOptions } from '@/lib/models'
 
 import { EFFORTS, EFFORT_LABELS, MODES } from '@/lib/options'
 
-const CLAUDE_MODELS = ['claude-fable-5-1', 'claude-fable-5-1[1m]', 'claude-opus-5-5', 'claude-opus-5', 'claude-sonnet-5', 'claude-haiku-4-5']
 /** Picker value meaning "type a model id yourself". */
 const CUSTOM = '__custom__'
 
@@ -93,8 +93,8 @@ export function NewSessionDialog({ onClose }: { onClose: () => void }) {
           <select className="select" style={{ maxWidth: 'none' }} value={choice} onChange={(e) => setChoice(e.target.value)} data-tip="Claude models, or the models of the other providers set up in Settings (Claude tab): GPT via Codex, DeepSeek, Kimi...">
             <optgroup label="Claude">
               <option value="">Default (from settings.json)</option>
-              {CLAUDE_MODELS.map((m) => (
-                <option key={m} value={m}>{modelLabel(m)} ({m})</option>
+              {claudeModelOptions().map((m) => (
+                <option key={m.value} value={m.value}>{m.label}</option>
               ))}
               <option value={CUSTOM}>Other model id...</option>
             </optgroup>

@@ -10,6 +10,7 @@ import { isDarkTheme } from '@/lib/theme'
 import { isComposing } from '@/lib/keys'
 import { openFileFromClick } from '@/lib/openFiles'
 import { decodeModelChoice, encodeModelChoice, providerModelLabel, providerModelOptions } from '@/lib/providers'
+import { claudeModelOptions } from '@/lib/models'
 import { MessageList } from './MessageList'
 import { FindBox } from './FindBox'
 import { useChatFind } from './useChatFind'
@@ -32,14 +33,6 @@ import { CYCLE_MODES, EFFORTS, EFFORT_LABELS, EFFORT_SHORT, MODES } from '@/lib/
 const EMPTY_MESSAGES: never[] = []
 /** Folder-size thresholds of the status row: amber above 5 GB, red above 20 GB. */
 const GB = 1024 * 1024 * 1024
-const FALLBACK_MODELS = [
-  { value: '', label: 'Default (settings.json)' },
-  { value: 'claude-fable-5-1', label: 'Fable 5.1 (claude-fable-5-1)' },
-  { value: 'claude-opus-5-5', label: 'Opus 5.5 (claude-opus-5-5)' },
-  { value: 'claude-opus-5', label: 'Opus 5 (claude-opus-5)' },
-  { value: 'claude-sonnet-5', label: 'Sonnet 5 (claude-sonnet-5)' },
-  { value: 'claude-haiku-4-5', label: 'Haiku 4.5 (claude-haiku-4-5)' }
-]
 
 /**
  * The status row is a single line that cannot wrap, and the context meter sits at its end: when the
@@ -355,9 +348,8 @@ export function ChatView({ record, live }: { record: SessionRecord; live: Sessio
   }, [running, onInterrupt, rewindId, pickRewind, live?.permissionMode, record.id, record.permissionMode, toast])
 
   const providers = useStore((s) => s.providers)
-  // A chat on another provider keeps the fixed Claude list: what its process reports as "opus" or
-  // "sonnet" is that provider's stand-in for them, not a Claude model.
-  const claudeModels: PopupOption[] = !record.provider && live?.models?.length ? live.models.map((m) => ({ value: m.value, label: `${m.displayName} (${m.value})`, short: m.displayName, hint: m.description })) : FALLBACK_MODELS.filter((m) => m.value).map((m) => ({ value: m.value, label: m.label, short: modelLabel(m.value) }))
+  // Another provider's reported aliases describe its stand-ins, so use only the native presets there.
+  const claudeModels = claudeModelOptions(record.provider ? undefined : live?.models)
   const currentModel = encodeModelChoice(record.provider, record.model ?? '')
   const defaultOpt: PopupOption = live?.model && !record.model && !record.provider
     ? { value: '', label: `Default — ${modelLabel(live.model)} (${live.model}), from settings.json`, short: `Default · ${modelLabel(live.model)}` }

@@ -12,12 +12,14 @@ function moduleUrl(file, imports = {}) {
 
 const formatUrl = moduleUrl('../src/renderer/src/lib/format.ts')
 const { modelLabel, sessionModelName } = await import(formatUrl)
+const { CLAUDE_MODELS, claudeModelOptions } = await import(moduleUrl('../src/renderer/src/lib/models.ts', { './format': formatUrl }))
 const { providerModelOption, providerModelOptions, listedModels, encodeModelChoice, decodeModelChoice } = await import(moduleUrl('../src/renderer/src/lib/providers.ts', {
   './format': formatUrl,
   '@shared/fastMode': moduleUrl('../src/shared/fastMode.ts')
 }))
 
 const claudeModels = [
+  ['claude-fable-5-2', 'Fable 5.2'],
   ['claude-fable-5-1', 'Fable 5.1'],
   ['claude-fable-5', 'Fable 5'],
   ['claude-opus-5-5', 'Opus 5.5'],
@@ -49,10 +51,15 @@ test('an unfamiliar suffix is retained instead of being mistaken for a shorter C
 
 test('other provider names and unresolved Claude aliases keep their existing spelling', () => {
   for (const [id, name] of [
+    ['gpt-6.2-sol[1m]', 'GPT-6.2 Sol (1M)'],
+    ['gpt-6.2-astra', 'GPT-6.2 Astra'],
+    ['gpt-6.1-terra', 'GPT-6.1 Terra'],
     ['gpt-6.1-sol[1m]', 'GPT-6.1 Sol (1M)'],
     ['gpt-6-astra', 'GPT-6 Astra'],
     ['deepseek-flash', 'DeepSeek Flash'],
     ['deepseek-v4-pro', 'DeepSeek V4 Pro'],
+    ['kimi-k3.1-pro', 'Kimi K3.1 Pro'],
+    ['kimi-k3.1-pro-highspeed', 'Kimi K3.1 Pro Highspeed'],
     ['kimi-k3', 'Kimi K3'],
     ['opus', 'Opus'],
     ['sonnet', 'Sonnet'],
@@ -102,4 +109,39 @@ test('shared options retain launcher notes, fast-mode information and availabili
   const option = providerModelOption(providers[0], { value: 'gpt-6-astra[1m]', label: 'GPT-6-Astra', unavailable: 'Bridge update needed' })
   assert.equal(option.disabled, true)
   assert.equal(option.hint, 'Bridge update needed')
+})
+
+test('native pickers share the current Claude releases and retain earlier choices', () => {
+  const options = claudeModelOptions()
+  assert.deepEqual(options.map((m) => m.value), CLAUDE_MODELS)
+  assert.equal(new Set(CLAUDE_MODELS).size, CLAUDE_MODELS.length)
+  for (const id of ['claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-fable-5-1']) {
+    assert.equal(options.find((m) => m.value === id)?.label, `${modelLabel(id)} (${id})`)
+  }
+})
+
+test('an older running CLI catalog cannot hide current concrete Claude releases', () => {
+  const reported = [
+    { value: 'sonnet', displayName: 'Sonnet (default)', description: 'CLI alias' },
+    { value: 'claude-opus-5-5', displayName: 'Opus 5.5', description: 'CLI description' }
+  ]
+  const original = structuredClone(reported)
+  const options = claudeModelOptions(reported)
+  assert.equal(options.find((m) => m.value === 'sonnet').hint, 'CLI alias')
+  assert.equal(options.find((m) => m.value === 'sonnet').short, 'Sonnet (default)')
+  assert.equal(options.filter((m) => m.value === 'claude-opus-5-5').length, 1)
+  assert.equal(options.find((m) => m.value === 'claude-opus-5-5').hint, 'CLI description')
+  assert.ok(options.some((m) => m.value === 'claude-fable-5-2'))
+  assert.ok(options.some((m) => m.value === 'claude-sonnet-5-5'))
+  assert.ok(options.some((m) => m.value === 'claude-haiku-5-5'))
+  assert.deepEqual(reported, original)
+})
+
+test('new provider catalog IDs keep their exact selectable values', () => {
+  for (const [id, model] of [['codex', 'gpt-6.2-sol[1m]'], ['codex', 'gpt-6.2-astra[1m]'], ['codex', 'gpt-6.1-terra[1m]'], ['kimi', 'kimi-k3.1-pro']]) {
+    const p = { id, name: id, available: true, models: [{ value: model, label: model }] }
+    const option = providerModelOptions([p]).find((m) => !m.heading)
+    assert.equal(option.disabled, false)
+    assert.deepEqual(decodeModelChoice(option.value), { provider: id, model })
+  }
 })
