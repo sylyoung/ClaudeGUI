@@ -18,6 +18,7 @@ import { getSpawnEnv, parseExtraEnv, resetLoginShellEnvCache, getLoginShellEnv }
 import * as gitSvc from './gitService'
 import { readChatRows, searchChatFile, stopChatSearch } from './chatSearch'
 import { ClaudeConfigService } from './claudeConfig'
+import { SlashCommandLister } from './slashCommands'
 import type { ConfigSaveRequest } from '@shared/claudeConfig'
 
 /**
@@ -53,6 +54,7 @@ export interface IpcContext {
   sdkVersion: string
   bundlePath: string | undefined
   logFile: string
+  log(...args: unknown[]): void
   getThemeInfo(): ThemeInfo
   onSettingsChanged(prev: AppSettings, next: AppSettings): void
   takeStartupNotice(): StartupNotice | null
@@ -118,6 +120,7 @@ export function registerIpc(ctx: IpcContext): void {
   handle('config:get', (id: string) => claudeConfig.get(id))
   handle('config:save', (id: string, request: ConfigSaveRequest) => claudeConfig.save(id, request))
   const env = () => getSpawnEnv(parseExtraEnv(settings().extraEnv))
+  const slashCommands = new SlashCommandLister({ host, getSettings: settings, getEnv: env, getExecutable: ctx.resolveExecutable, appVersion: app.getVersion(), log: ctx.log })
 
   // ---- app / settings
   handle('app:info', async (): Promise<AppInfo> => {
@@ -259,7 +262,7 @@ export function registerIpc(ctx: IpcContext): void {
   handle('sessions:clearHandoffNote', (id: string) => host.clearHandoffNote(id))
   handle('sessions:setDraft', (id: string, text: string) => host.setDraft(id, text))
   handle('sessions:noteUserActivity', (id: string) => host.noteUserActivity(id))
-  handle('sessions:commands', (id: string) => host.commands(id))
+  handle('sessions:commands', (id: string) => slashCommands.forChat(id))
   handle('sessions:models', (id: string) => host.models(id))
   handle('sessions:contextUsage', (id: string, full?: boolean) => host.contextUsage(id, full))
   handle('sessions:createGroup', (name: string, color?: string) => host.createGroup(name, color))

@@ -565,6 +565,7 @@ if (!gotLock) {
       sdkVersion: sdkVersion(),
       bundlePath: bundlePath(),
       logFile,
+      log,
       getThemeInfo,
       onSettingsChanged,
       takeStartupNotice: () => {

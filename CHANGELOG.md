@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.0.78 — 2026-12-02
+
+### Slash commands in chats that are not running
+
+- A chat whose Claude Code process had not started yet (it starts when a message is sent) had no
+  command list, so its "/" menu offered only six built-in commands and none of the skills, custom
+  commands or other Claude Code commands. A skill typed after "/" then matched nothing and the menu
+  disappeared.
+- The window now asks Claude Code for the chat's list in that case: a Claude Code process starts
+  in the chat's folder with the chat's settings, reports its commands and is closed again. It is
+  given no prompt, so it sends no request and writes no transcript, and it runs no hooks. In a test,
+  the list matched exactly the one the chat reported after it started. The list is fetched as soon
+  as typing begins, so it is ready when you reach the "/", and is kept for a minute per folder.
+- Closing the menu with Escape kept it closed for the next message when its "/" was at the same
+  position, and also after switching chats or recalling an earlier prompt. It now opens again.
+- This is a window-only change. Applying it does not require replacing the session host or
+  restarting running chats.
+
 ## 1.0.77 — 2026-11-29
 
 ### Current provider model choices

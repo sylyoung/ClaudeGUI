@@ -73,6 +73,7 @@ export function Composer({ sessionId, live, onSend, onInterrupt }: Props) {
     // swallow the next ↑) until you edit it or move the caret yourself.
     noMenu.current = true
     setSlash(null)
+    dismissedStart.current = null
     setTimeout(() => {
       const el = ref.current
       if (!el) return
@@ -128,6 +129,7 @@ export function Composer({ sessionId, live, onSend, onInterrupt }: Props) {
     }
     setText(stored)
     setImages([])
+    dismissedStart.current = null
     noteInBox.current = record?.handoffNote && stored.includes(record.handoffNote) ? record.handoffNote : null
     draftOf.current = sessionId
     draftSaved.current = stored
@@ -192,11 +194,22 @@ export function Composer({ sessionId, live, onSend, onInterrupt }: Props) {
   // method on); a "/" inside a command is a path, not a Claude Code command.
   const shellMode = /^[!！]/.test(text)
   const slashActive = slash !== null && !shellMode
+  // The list of another chat is not this one's.
+  useEffect(() => setCommands([]), [sessionId])
+  // A chat whose Claude Code process has not started yet has no list of its own; the window then
+  // asks Claude Code for one, which takes a moment, so it is asked as soon as you start typing
+  // rather than when you reach the "/".
+  const typing = text !== ''
   useEffect(() => {
-    if (!slashActive) return
-    if (live?.slashCommands?.length) setCommands(live.slashCommands)
-    else window.api.sessions.commands(sessionId).then(setCommands).catch(() => setCommands([]))
-  }, [slashActive, sessionId, live?.slashCommands])
+    if (!slashActive && !typing) return
+    if (live?.slashCommands?.length) {
+      setCommands(live.slashCommands)
+      return
+    }
+    let current = true
+    window.api.sessions.commands(sessionId).then((list) => current && setCommands(list)).catch(() => current && setCommands([]))
+    return () => { current = false }
+  }, [slashActive, typing, sessionId, live?.slashCommands])
 
   const filtered = useMemo(() => {
     if (!slash) return []
@@ -249,6 +262,8 @@ export function Composer({ sessionId, live, onSend, onInterrupt }: Props) {
     onSend(t, images)
     setText('')
     setSlash(null)
+    // A menu closed with Escape belonged to the text just sent; the next "/" opens it again.
+    dismissedStart.current = null
     noMenu.current = false
     setImages([])
     setHistoryIndex(-1)
