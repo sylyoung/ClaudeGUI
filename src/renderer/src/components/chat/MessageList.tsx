@@ -94,7 +94,8 @@ export interface ListFind {
  * It can be read further back (the ordinary "earlier" props) and further on (these).
  */
 export interface ListOlderPart {
-  laterAvailable: boolean
+  /** Where reading later messages starts in the file; absent when this part has no more. */
+  laterFrom?: number
   laterBusy: boolean
   onLoadLater: () => void
   onBackToLatest: () => void
@@ -109,7 +110,7 @@ export function MessageList({
   loaded,
   working,
   turnStartedAt,
-  earlierAvailable,
+  earlierFrom,
   earlierBusy,
   onLoadEarlier,
   find,
@@ -124,8 +125,8 @@ export function MessageList({
   /** A turn is running: what Claude is doing right now is shown as the last row of the chat. */
   working: boolean
   turnStartedAt: number
-  /** The chat's transcript holds more than what is loaded, further back than the first row here. */
-  earlierAvailable: boolean
+  /** Where the loaded messages start in the transcript; zero when already at the beginning. */
+  earlierFrom: number
   /** That part is being read right now. */
   earlierBusy: boolean
   onLoadEarlier: () => void
@@ -154,10 +155,11 @@ export function MessageList({
   /**
    * Steps of the ↑ ↓ buttons to a prompt not drawn yet: the rows above (dir -1) or below (dir 1)
    * are being drawn or read first. `fromId` is the prompt they step on from (null: none drawn that
-   * way), `n` how many prompts on from it (a press while waiting adds one), `since` when it began,
-   * `sig` what was drawn when it was last looked at.
+   * way), `n` how many prompts on from it (a press while waiting adds one), and `sig` the last
+   * inspected edge of the list and transcript. `wasBusy` means a read must finish before deciding
+   * whether it made progress.
    */
-  const pendingStep = useRef<{ dir: -1 | 1; fromId: string | null; n: number; since: number; sig: string } | null>(null)
+  const pendingStep = useRef<{ dir: -1 | 1; fromId: string | null; n: number; sig: string; wasBusy: boolean; since: number } | null>(null)
   /** The move under way of the ↑ ↓ and latest buttons (see glideTo). */
   const glide = useRef<{ frame: number } | null>(null)
   const stepMark = useRef<StepMark | null>(null)
@@ -186,6 +188,8 @@ export function MessageList({
   const hidden = windowed ? winStart : messages.length - visible.length
   /** Rows below the drawn ones: only while a find has moved the chat up to a match. */
   const below = windowed ? messages.length - 1 - winEnd : 0
+  const earlierAvailable = earlierFrom > 0
+  const laterAvailable = older?.laterFrom !== undefined
   // The chat follows new output only while it shows its own end and is scrolled there.
   const follow = stick && !windowed && !older
   // Only then may the window let go of the chat's older rows (store.ts, trimChat): above the end
@@ -238,10 +242,10 @@ export function MessageList({
       } else setWin({ startId: messages[winStart].id, endId: messages[end].id })
       return
     }
-    if (!older?.laterAvailable || older.laterBusy || (!force && Date.now() - laterAt.current < 400)) return
+    if (!older || !laterAvailable || older.laterBusy || (!force && Date.now() - laterAt.current < 400)) return
     laterAt.current = Date.now()
     older.onLoadLater()
-  }, [windowed, winStart, winEnd, messages, older])
+  }, [windowed, winStart, winEnd, messages, older, laterAvailable])
 
   /** Near the top (bottom) of what is drawn: draw or read what comes before (after) it. */
   const readNear = useCallback(() => {
@@ -250,8 +254,8 @@ export function MessageList({
     // Scrolling to the top of a chat is the request for what came before it.
     if (el.scrollTop < 240) showEarlier()
     // And, where the rows shown are not the chat's end, scrolling to the bottom for what follows.
-    if (el.scrollHeight - el.scrollTop - el.clientHeight < 240 && (below > 0 || older?.laterAvailable)) showLater()
-  }, [showEarlier, showLater, below, older?.laterAvailable])
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 240 && (below > 0 || laterAvailable)) showLater()
+  }, [showEarlier, showLater, below, laterAvailable])
   const readNearNow = useRef(readNear)
   readNearNow.current = readNear
 
@@ -338,10 +342,14 @@ export function MessageList({
   // yet is reached the way scrolling reaches it — the rows above (below) are drawn, or read from the
   // transcript, first — and the step goes on once they are in.
   const canReadEarlier = hidden > 0 || earlierAvailable
-  const canReadLater = below > 0 || Boolean(older?.laterAvailable)
+  const canReadLater = below > 0 || laterAvailable
+  const drawnSig = `${messages.length}|${hidden}|${visible.length}|${visible[0]?.id}|${visible[visible.length - 1]?.id}`
+  // An older page can move the transcript position without adding a row (for example, if its
+  // messages are already shown). Live output at the other end is not progress for a pending step.
+  const upSig = `${earlierFrom}|${hidden}|${visible[0]?.id}`
+  const downSig = `${older?.laterFrom}|${below}|${windowed}|${visible[visible.length - 1]?.id}`
   const reach = useRef({ earlier: canReadEarlier, later: canReadLater })
   reach.current = { earlier: canReadEarlier, later: canReadLater }
-  const drawnSig = `${messages.length}|${hidden}|${visible.length}|${visible[0]?.id}|${visible[visible.length - 1]?.id}`
   /** Whether each button has somewhere to go, as drawn and scrolled now. */
   const [steps, setSteps] = useState({ up: false, down: false })
   const stepFrame = useRef(0)
@@ -448,8 +456,9 @@ export function MessageList({
     const el = ref.current
     if (!el) return
     const p = pendingStep.current
-    // Still waiting for rows that way (and not for long): one prompt further once they are in.
-    if (p && p.dir === dir && Date.now() - p.since < 4000) {
+    // Still waiting for rows that way: one prompt further once they are in. If a read never
+    // started, a later press can try again.
+    if (p?.dir === dir && ((dir < 0 ? earlierBusy : older?.laterBusy) || Date.now() - p.since < 4000)) {
       p.n++
       return
     }
@@ -460,7 +469,7 @@ export function MessageList({
     const to = rows[i + dir]
     if (to && (dir < 0 || marked || !atScrollEnd(el))) return goToPrompt(to)
     if (dir < 0 ? !canReadEarlier : !canReadLater) return
-    pendingStep.current = { dir, fromId: rows[i]?.dataset.mid ?? null, n: 1, since: Date.now(), sig: drawnSig }
+    pendingStep.current = { dir, fromId: rows[i]?.dataset.mid ?? null, n: 1, sig: dir < 0 ? upSig : downSig, wasBusy: false, since: Date.now() }
     if (dir < 0) {
       followRef.current = false
       setStick(false)
@@ -472,8 +481,19 @@ export function MessageList({
   useLayoutEffect(() => {
     const p = pendingStep.current
     const el = ref.current
-    if (!p || !el || p.sig === drawnSig) return
-    p.sig = drawnSig
+    if (!p || !el) return
+    if (p.dir < 0 ? earlierBusy : older?.laterBusy) {
+      p.wasBusy = true
+      return
+    }
+    const sig = p.dir < 0 ? upSig : downSig
+    if (p.sig === sig) {
+      // A failed read or a page with the same position should leave the next press free to retry.
+      if (p.wasBusy) pendingStep.current = null
+      return
+    }
+    p.sig = sig
+    p.wasBusy = false
     const rows = promptRows(el)
     const i = p.fromId ? rows.findIndex((r) => r.dataset.mid === p.fromId) : p.dir < 0 ? rows.length : -1
     // The prompt it stepped on from is no longer drawn (the chat moved elsewhere meanwhile).
@@ -619,7 +639,7 @@ export function MessageList({
           )}
           {older && (older.laterBusy ? (
             <div className="faint" style={{ textAlign: 'center' }}>Reading later messages…</div>
-          ) : older.laterAvailable ? (
+          ) : laterAvailable ? (
             <button className="btn ghost" style={{ alignSelf: 'center' }} data-tip="Read the messages that follow this part of the chat. Scrolling to the bottom does the same." onClick={() => showLater()}>
               Show later messages
             </button>

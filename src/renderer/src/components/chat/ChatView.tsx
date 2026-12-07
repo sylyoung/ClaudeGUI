@@ -117,7 +117,7 @@ export function ChatView({ record, live }: { record: SessionRecord; live: Sessio
   // in the file, which is read when the chat is scrolled to the top. Where the window's rows begin
   // is its own (store.rowsFrom); a session host of 1.0.54 or older keeps it in the live state.
   const rowsFrom = useStore((s) => s.rowsFrom[record.id])
-  const earlierAvailable = (rowsFrom ?? live?.historyFrom ?? 0) > 0
+  const earlierFrom = rowsFrom ?? live?.historyFrom ?? 0
   const earlierBusy = useStore((s) => Boolean(s.earlierBusy[record.id]))
   const loadEarlier = useStore((s) => s.loadEarlier)
   const appInfo = useStore((s) => s.appInfo)
@@ -611,7 +611,7 @@ export function ChatView({ record, live }: { record: SessionRecord; live: Sessio
               loaded
               working={false}
               turnStartedAt={0}
-              earlierAvailable={find.olderView.from > 0}
+              earlierFrom={find.olderView.from}
               earlierBusy={find.olderView.busy === 'before'}
               onLoadEarlier={find.readOlderBefore}
               find={find.olderFind}
@@ -628,7 +628,7 @@ export function ChatView({ record, live }: { record: SessionRecord; live: Sessio
               loaded={loaded}
               working={working}
               turnStartedAt={lastTurnStart}
-              earlierAvailable={earlierAvailable}
+              earlierFrom={earlierFrom}
               earlierBusy={earlierBusy}
               onLoadEarlier={() => void loadEarlier(record.id)}
               find={find.liveFind}

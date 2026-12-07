@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.79 — 2026-12-07
+
+### Earlier prompts in long chats
+
+- The ↑ button keeps reading older history when a page contains no new messages, then scrolls to
+  the previous prompt. If a read fails or cannot advance, another press can retry.
+- Chats still open on their latest messages and read older history only when requested. The session
+  host and running chats can stay active during the update.
+
 ## 1.0.78 — 2026-12-02
 
 ### Slash commands in chats that are not running

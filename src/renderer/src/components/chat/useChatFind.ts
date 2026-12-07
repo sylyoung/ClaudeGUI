@@ -366,7 +366,7 @@ export function useChatFind(record: SessionRecord, live: SessionLiveState | unde
   const olderPart = useMemo<ListOlderPart | null>(
     () =>
       olderView && {
-        laterAvailable: olderView.to < olderView.limit,
+        laterFrom: olderView.to < olderView.limit ? olderView.to : undefined,
         laterBusy: olderView.busy === 'after',
         onLoadLater: () => void readOlder('after'),
         onBackToLatest: backToLatest
