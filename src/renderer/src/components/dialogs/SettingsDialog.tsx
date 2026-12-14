@@ -4,6 +4,7 @@ import type { AccentColor, AppSettings, Density, DoubleClickAction, EffortLevel,
 import { useStore } from '@/store'
 import { Modal } from '../common/Modal'
 import { ACCENTS, applyTheme, isDarkTheme } from '@/lib/theme'
+import { CLAUDE_MODELS } from '@/lib/models'
 import { UsageDetails } from '../status/UsageStatus'
 import { UpdatesPanel } from './UpdatesPanel'
 import { PermissionsPanel } from './PermissionsPanel'
@@ -224,7 +225,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
                   <Field label="Default model for new sessions">
                     <input className="input" value={draft.defaultModel} onChange={(e) => upd({ defaultModel: e.target.value })} placeholder="(use settings.json model)" spellCheck={false} list="model-ids" />
                     <datalist id="model-ids">
-                      {['claude-fable-5-1', 'claude-opus-5-5', 'claude-opus-5', 'claude-sonnet-5', 'claude-haiku-4-5'].map((m) => <option key={m} value={m} />)}
+                      {CLAUDE_MODELS.map((m) => <option key={m} value={m} />)}
                     </datalist>
                   </Field>
                   <Field label="Default permission mode">

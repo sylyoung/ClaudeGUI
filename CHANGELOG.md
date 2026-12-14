@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.80 — 2026-12-14
+
+### Current model lists
+
+- The default Claude model field suggests the same models as the chat and new-session pickers,
+  including Fable 5.2, Opus 5.5, Sonnet 5.5 and Haiku 5.5.
+- DeepSeek Flash is displayed as DeepSeek V4.1 Flash; its API ID stays `deepseek-flash`.
+- Both pickers explain when a GPT model listed by Codex, such as GPT-6.3 Astra, requires a bridge
+  update. Other-provider model lists still come from the provider, and saved model choices are unchanged.
+
 ## 1.0.79 — 2026-12-07
 
 ### Earlier prompts in long chats

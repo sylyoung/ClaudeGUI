@@ -49,14 +49,15 @@ test('an unfamiliar suffix is retained instead of being mistaken for a shorter C
   assert.equal(modelLabel('claude-sonnet-5-5-preview'), 'Claude Sonnet-5-5 Preview')
 })
 
-test('other provider names and unresolved Claude aliases keep their existing spelling', () => {
+test('model names follow the model family and retain the full version', () => {
   for (const [id, name] of [
+    ['gpt-6.3-astra[1m]', 'GPT-6.3 Astra (1M)'],
     ['gpt-6.2-sol[1m]', 'GPT-6.2 Sol (1M)'],
     ['gpt-6.2-astra', 'GPT-6.2 Astra'],
     ['gpt-6.1-terra', 'GPT-6.1 Terra'],
     ['gpt-6.1-sol[1m]', 'GPT-6.1 Sol (1M)'],
     ['gpt-6-astra', 'GPT-6 Astra'],
-    ['deepseek-flash', 'DeepSeek Flash'],
+    ['deepseek-flash', 'DeepSeek V4.1 Flash'],
     ['deepseek-v4-pro', 'DeepSeek V4 Pro'],
     ['kimi-k3.1-pro', 'Kimi K3.1 Pro'],
     ['kimi-k3.1-pro-highspeed', 'Kimi K3.1 Pro Highspeed'],
@@ -89,7 +90,7 @@ const providers = [
 ]
 
 test('the new-session option and the chat option use the same name and exact model ID', () => {
-  const expected = ['GPT-6.1 Sol (gpt-6.1-sol[1m])', 'DeepSeek Flash (deepseek-flash)', 'Kimi K3 (kimi-k3)']
+  const expected = ['GPT-6.1 Sol (gpt-6.1-sol[1m])', 'DeepSeek V4.1 Flash (deepseek-flash)', 'Kimi K3 (kimi-k3)']
   const original = structuredClone(providers)
   for (const [i, provider] of providers.entries()) {
     const model = listedModels(provider)[0]
@@ -106,9 +107,23 @@ test('shared options retain launcher notes, fast-mode information and availabili
   assert.match(providerModelOption(providers[0], providers[0].models[0]).hint, /Has fast mode \(Faster output\)/)
   assert.match(providerModelOption(providers[1], providers[1].models[0]).hint, /launcher default/)
   assert.equal(providerModelOptions([providers[0]]).filter((o) => !o.heading).length, 1)
-  const option = providerModelOption(providers[0], { value: 'gpt-6-astra[1m]', label: 'GPT-6-Astra', unavailable: 'Bridge update needed' })
+})
+
+test('GPT 6.3 is displayed with a bridge update warning until the catalog marks it usable', () => {
+  const model = { value: 'gpt-6.3-astra[1m]', label: 'GPT-6.3 Astra', unavailable: 'Bridge update needed' }
+  const p = { ...providers[0], models: [model, ...providers[0].models] }
+  const option = providerModelOption(p, model)
+  assert.deepEqual(providerModelOptions([p]).find((o) => o.value === option.value), option)
+  assert.equal(option.label, 'GPT-6.3 Astra (gpt-6.3-astra[1m]) — bridge update needed')
+  assert.equal(option.short, 'GPT-6.3 Astra')
   assert.equal(option.disabled, true)
   assert.equal(option.hint, 'Bridge update needed')
+
+  const supported = { ...model, unavailable: undefined }
+  const ready = providerModelOption({ ...p, models: [supported] }, supported)
+  assert.equal(ready.label, 'GPT-6.3 Astra (gpt-6.3-astra[1m])')
+  assert.equal(ready.disabled, false)
+  assert.equal(ready.value, option.value)
 })
 
 test('native pickers share the current Claude releases and retain earlier choices', () => {
@@ -138,7 +153,7 @@ test('an older running CLI catalog cannot hide current concrete Claude releases'
 })
 
 test('new provider catalog IDs keep their exact selectable values', () => {
-  for (const [id, model] of [['codex', 'gpt-6.2-sol[1m]'], ['codex', 'gpt-6.2-astra[1m]'], ['codex', 'gpt-6.1-terra[1m]'], ['kimi', 'kimi-k3.1-pro']]) {
+  for (const [id, model] of [['codex', 'gpt-6.2-sol[1m]'], ['codex', 'gpt-6.2-astra[1m]'], ['deepseek', 'deepseek-flash'], ['deepseek', 'deepseek-v4-pro'], ['kimi', 'kimi-k3.1-pro'], ['kimi', 'kimi-k3.1-pro-highspeed']]) {
     const p = { id, name: id, available: true, models: [{ value: model, label: model }] }
     const option = providerModelOptions([p]).find((m) => !m.heading)
     assert.equal(option.disabled, false)

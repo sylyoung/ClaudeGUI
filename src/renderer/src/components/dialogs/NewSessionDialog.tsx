@@ -104,7 +104,7 @@ export function NewSessionDialog({ onClose }: { onClose: () => void }) {
                   const option = providerModelOption(p, m)
                   return (
                     <option key={option.value} value={option.value} disabled={!p.available || option.disabled} title={option.hint}>
-                      {option.label}{m.unavailable ? ' (bridge update needed)' : ''}
+                      {option.label}
                     </option>
                   )
                 })}

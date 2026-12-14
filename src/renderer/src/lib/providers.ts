@@ -55,7 +55,8 @@ export function providerModelOption(p: ProviderView, m: ProviderModelView): Popu
   const fast = providerFastVariant(p, m.value)
   const fastNote = fast ? `Has fast mode${fast.description ? ` (${fast.description})` : ''}: the fast switch next to effort.` : ''
   const hint = [note, m.unavailable ?? m.description, fastNote].filter(Boolean).join('\n') || undefined
-  return { value: encodeModelChoice(p.id, m.value), label: `${name} (${m.value})`, short: name, hint, disabled: Boolean(m.unavailable) }
+  const status = m.unavailable ? (p.id === 'codex' ? ' — bridge update needed' : ' — unavailable') : ''
+  return { value: encodeModelChoice(p.id, m.value), label: `${name} (${m.value})${status}`, short: name, hint, disabled: Boolean(m.unavailable) }
 }
 
 /** Picker options for every other provider: a heading per provider, then its models (or why it is unavailable). */

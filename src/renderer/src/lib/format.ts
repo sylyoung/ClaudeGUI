@@ -134,7 +134,9 @@ export function modelLabel(model: string | undefined): string {
   if (!model) return 'default model'
   if (model === '<synthetic>') return 'Claude Code'
   const long = /\[1m\]$/.test(model)
-  const pretty = prettyModelId(model.replace(/\[1m\]$/, ''))
+  const id = model.replace(/\[1m\]$/, '')
+  // DeepSeek updates Flash behind a stable API id.
+  const pretty = id === 'deepseek-flash' ? 'DeepSeek V4.1 Flash' : prettyModelId(id)
   return long ? `${pretty} (1M)` : pretty
 }
 
