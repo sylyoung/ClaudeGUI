@@ -118,11 +118,12 @@ export class ClaudeConfigService {
     const chatSupported = compareVersions(this.host.status.version ?? '0.0.0', '1.0.64') >= 0
     const idleCompactionMinimumHostVersion = record.provider && record.provider !== 'anthropic' ? '1.0.67' : '1.0.65'
     const idleCompactionSupported = Boolean(parseVersion(this.host.status.version ?? '') && compareVersions(this.host.status.version!, idleCompactionMinimumHostVersion) >= 0)
+    const idleCompactionDefaultOn = idleCompactionSupported && compareVersions(this.host.status.version!, '1.0.81') >= 0
     const snapshot = chatSupported ? await this.host.claudeConfig(id) : { saved: sessionConfig(record) }
     const live = sessions.live.find((s) => s.id === id)
     const resetWarning = live?.configRestartRequired?.length ? `Resetting these startup overrides fully applies when this chat next starts: ${live.configRestartRequired.join(', ')}. The running process has not been stopped.` : undefined
     const configWarning = [live?.configError, live?.configPending ? 'Saved changes are waiting for the current turn to finish.' : undefined, resetWarning].filter(Boolean).join(' ') || undefined
-    return { record, enabled, resolved, paths, chatSupported, idleCompactionSupported, idleCompactionMinimumHostVersion, snapshot, running: Boolean(live?.processAlive), configWarning }
+    return { record, enabled, resolved, paths, chatSupported, idleCompactionSupported, idleCompactionMinimumHostVersion, idleCompactionDefaultOn, snapshot, running: Boolean(live?.processAlive), configWarning }
   }
 
   async get(id: string): Promise<ClaudeConfigView> {
@@ -152,7 +153,7 @@ export class ClaudeConfigService {
       }
     }
     const live = ctx.snapshot.effective ? redactConfig(ctx.snapshot.effective) : undefined
-    return { layers, managedKeys: Object.keys(ctx.resolved.sources.find((s) => s.source === 'managed')?.settings ?? {}), running: ctx.running, chatSupported: ctx.chatSupported, idleCompactionSupported: ctx.idleCompactionSupported, idleCompactionMinimumHostVersion: ctx.idleCompactionMinimumHostVersion, live }
+    return { layers, managedKeys: Object.keys(ctx.resolved.sources.find((s) => s.source === 'managed')?.settings ?? {}), running: ctx.running, chatSupported: ctx.chatSupported, idleCompactionSupported: ctx.idleCompactionSupported, idleCompactionMinimumHostVersion: ctx.idleCompactionMinimumHostVersion, idleCompactionDefaultOn: ctx.idleCompactionDefaultOn, live }
   }
 
   async save(id: string, request: ConfigSaveRequest): Promise<ConfigSaveResult> {

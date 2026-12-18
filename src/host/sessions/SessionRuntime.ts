@@ -736,7 +736,7 @@ export class SessionRuntime {
       const settingsKey = idleCompactionRequestSettingsKey(settings)
       if (this.idleCompactionSettingsKey && settingsKey !== this.idleCompactionSettingsKey) this.idleCompactionInvalidated = true
       if (!this.idleCompactionInvalidated) this.idleCompactionSettingsKey = settingsKey
-      if (settings.idleCompaction !== true) {
+      if (settings.idleCompaction === false) {
         this.noteIdleCompaction(idleCompactionPlan(settings, this.idleCompactionEnv, null, this.idleCompactionContext(), Date.now()))
         return
       }

@@ -50,7 +50,7 @@ function JsonSetting({ path, value, inherited, onChange, onInvalid, disabled }: 
 function SettingControl(props: ControlProps) {
   const { path, schema, value, inherited, onChange, disabled, depth = 0 } = props
   const id = `config-${path.join('.')}`
-  const inheritedLabel = `Inherit — ${path[0] === 'idleCompaction' && inherited === undefined ? 'Off in ClaudeGUI' : preview(inherited)}`
+  const inheritedLabel = `Inherit — ${path[0] === 'idleCompaction' && inherited === undefined ? 'Off in this session host' : preview(inherited)}`
   if (schema.type === 'boolean') return (
     <select className="select" id={id} aria-label={path.join('.')} disabled={disabled} value={value === undefined ? 'inherit' : value ? 'on' : 'off'} onChange={(e) => onChange(path, e.target.value === 'inherit' ? undefined : e.target.value === 'on')}>
       <option value="inherit">{inheritedLabel}</option><option value="on">On</option><option value="off">Off</option>
@@ -237,7 +237,8 @@ export function ChatSettingsDialog({ sessionId, onClose }: { sessionId: string; 
               <div className="config-results faint">{entries.length} settings{search && ` matching “${search}”`}</div>
               {entries.map(([key, declared]) => {
                 const schema = key === 'effortLevel' && scope === 'chat' ? { ...declared, enum: [...(declared.enum ?? []), 'max'] } : declared
-                const value = draft[key], inherited = layer?.inherited[key]
+                const value = draft[key]
+                const inherited = key === 'idleCompaction' && layer?.inherited[key] === undefined && view?.idleCompactionDefaultOn ? true : layer?.inherited[key]
                 const notice = settingNotice(key)
                 const idleUnavailable = key === 'idleCompaction' && view?.idleCompactionSupported !== true
                 const fieldBlocked = blocked || (scope === 'chat' && idleUnavailable)

@@ -100,10 +100,13 @@ test('cache eligibility comes from the native warm one-hour report, not the conf
   for (const text of ['', report('1s', '5m'), report('1s').replace('warm', 'cold'), report('60m 0s'), report('unknown'), 'Prompt cache (main): no prompt caching reported by the API']) assert.equal(idleCompactionCache(text, now), null)
 })
 
-test('idle compaction is opt-in and respects native compaction disable settings', () => {
+test('idle compaction is on unless a scope turns it off, and respects native compaction disable settings', () => {
   const now = 10_000_000
   const cache = { activityAt: now - IDLE_COMPACTION_AFTER_MS, expiresAt: now + 360000 }
-  for (const settings of [{}, { idleCompaction: false }]) assert.equal(idleCompactionPlan(settings, {}, cache, context, now).status, 'off')
+  assert.equal(idleCompactionPlan({}, {}, cache, context, now).status, 'ready')
+  assert.deepEqual(idleCompactionPlan({}, {}, cache, context, now), idleCompactionPlan({ idleCompaction: true }, {}, cache, context, now))
+  assert.equal(idleCompactionPlan({ idleCompaction: false }, {}, cache, context, now).status, 'off')
+  assert.equal(idleCompactionPlan({ autoCompactEnabled: false }, {}, cache, context, now).status, 'waiting')
   assert.equal(idleCompactionPlan({ idleCompaction: true, autoCompactEnabled: false }, {}, cache, context, now).status, 'waiting')
   for (const key of ['DISABLE_COMPACT', 'DISABLE_AUTO_COMPACT']) {
     assert.equal(idleCompactionPlan({ idleCompaction: true }, { [key]: '1' }, cache, context, now).status, 'waiting')
@@ -142,7 +145,8 @@ test('other providers use a full idle timer, including after a missed wakeup, wi
   const interacting = { ...timed, lastInteractionAt: now - 1000 }
   assert.equal(idleCompactionPlan(settings, {}, null, interacting, now).nextAt, now - 1000 + IDLE_COMPACTION_AFTER_MS)
   for (const lastTurnEndedAt of [0, NaN, Infinity]) assert.equal(idleCompactionPlan(settings, {}, null, { ...timed, lastTurnEndedAt }, now).status, 'waiting')
-  assert.equal(idleCompactionPlan({}, {}, null, timed, now + 10000).status, 'off')
+  assert.equal(idleCompactionPlan({}, {}, null, timed, now + 10000).status, 'ready')
+  assert.equal(idleCompactionPlan({ idleCompaction: false }, {}, null, timed, now + 10000).status, 'off')
 })
 
 test('busy chats, recent presence, invalidated requests, fast mode and limits do not compact', () => {
@@ -217,6 +221,22 @@ test('an eligible idle chat queues only the native compact command without resta
   assert.equal(f.internal.q, f.native)
   await f.rt.checkIdleCompaction()
   assert.equal(f.prompts.length, 1)
+})
+
+test('a chat with no idle setting in any scope is compacted, and only an explicit Off stops it', async () => {
+  for (const provider of [undefined, 'codex']) {
+    const unset = fixture(provider)
+    unset.record.claudeSettings = { fastMode: false }
+    unset.setSettings({ autoCompactEnabled: true, fastMode: false })
+    await unset.rt.checkIdleCompaction()
+    assert.equal(unset.prompts.length, 1)
+    assert.equal(unset.prompts[0].message.content, '/compact')
+    const off = fixture(provider)
+    off.setSettings({ idleCompaction: false, autoCompactEnabled: true, fastMode: false })
+    await off.rt.checkIdleCompaction()
+    assert.equal(off.prompts.length, 0)
+    assert.equal(off.rt.live.idleCompaction?.status, 'off')
+  }
 })
 
 test('other providers queue native compaction without querying or requiring a cache control', async () => {
@@ -500,6 +520,11 @@ test('idle configuration supports inheritance and refuses unsupported old hosts 
   const service = new ClaudeConfigService(host, () => ({ ...DEFAULT_SETTINGS }))
   const before = await service.get(f.record.id)
   assert.equal(before.idleCompactionSupported, true)
+  assert.equal(before.idleCompactionDefaultOn, false, 'Hosts before 1.0.81 treat an unset value as off')
+  for (const [version, defaultOn] of [['1.0.80', false], ['1.0.81', true], ['1.1.0', true], ['unknown', false]] as const) {
+    const view = await new ClaudeConfigService({ ...host, status: { version } }, () => ({ ...DEFAULT_SETTINGS })).get(f.record.id)
+    assert.equal(view.idleCompactionDefaultOn, defaultOn, version)
+  }
   const saved = await service.save(f.record.id, { scope: 'project', values: { idleCompaction: true, env: { [IDLE_COMPACTION_MIN_TOKENS_ENV]: '150000' } }, revision: before.layers.project.revision, confirmShared: true })
   assert.equal(saved.view.layers.chat.inherited.idleCompaction, true)
   assert.equal((saved.view.layers.chat.inherited.env as ConfigValues)[IDLE_COMPACTION_MIN_TOKENS_ENV], '150000')

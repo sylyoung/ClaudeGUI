@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.81 — 2026-12-18
+
+### Idle compaction on by default
+
+- Idle compaction is now on unless a chat, user, project or local-project setting turns it Off,
+  as in Claude Code. Previously ClaudeGUI treated a missing setting as Off, so it depended on the
+  saved value being present.
+- Chat settings show an unset value as inherited On. With a session host older than 1.0.81, which
+  still treats it as Off, the label says so.
+- The default is applied by the session host. Updating the window keeps the running host and its
+  chats; the new default applies after ClaudeGUI is fully quit and reopened. A saved On or Off is
+  unchanged.
+
 ## 1.0.80 — 2026-12-14
 
 ### Current model lists

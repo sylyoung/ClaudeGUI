@@ -76,7 +76,8 @@ export function idleCompactionPlan(
 ): IdleCompactionState {
   const minimumTokens = idleCompactionMinimum(settings, env)
   const state = (status: IdleCompactionState['status'], reason: string, nextAt?: number): IdleCompactionState => ({ status, reason, minimumTokens, nextAt })
-  if (settings.idleCompaction !== true) return state('off', 'Idle compaction is off until explicitly enabled for this chat or in an inherited settings scope.')
+  // Claude Code's own default: on unless a settings scope turns it off.
+  if (settings.idleCompaction === false) return state('off', 'Idle compaction is off because this chat or an inherited settings scope sets it to Off.')
   const disabled = (key: string) => [env[key], configValueAt(settings, ['env', key])].some((value) => /^(1|true|yes|on)$/i.test(String(value ?? '')))
   if (settings.autoCompactEnabled === false || disabled('DISABLE_COMPACT') || disabled('DISABLE_AUTO_COMPACT')) return state('waiting', 'Compaction is disabled by Claude Code settings or the process environment.')
   if (context.busy) return state('waiting', 'Waiting for the chat, its queue and permissions to become idle.')

@@ -65,21 +65,21 @@ repository (ClaudeGUI → Check for Updates…).
   never restarts a process; startup-only changes and resets are labelled. Chat overrides need a
   session host from 1.0.64 or later. Detected secrets are hidden in the editor but remain in local
   JSON storage, so prefer credential helpers rather than storing secret values directly.
-- **Idle compaction**: open `/config idle` or Chat settings, select a scope, and explicitly set
-  **Idle compaction → On**. ClaudeGUI schedules Claude Code's native `/compact`, with a default
-  200,000-token minimum. Claude chats run at about 54 minutes only with a reported warm one-hour
-  prompt cache; cold/five-minute caches and missed cache windows are skipped. GPT and other
-  providers instead use 54 minutes from the latest finished turn or interaction in that chat,
-  without a Claude cache report. Their overdue timers can run after sleep and may use uncached
-  model tokens. Both schedules start only after a model response in the current process and never
-  start stopped chats. The same field includes a minimum-token editor; values below 100,000 are
-  raised to 100,000. The app owns scheduling because Claude Code's terminal idle timer does not run
-  in ordinary SDK sessions; native `/compact` owns summarization. This is opt-in and uses model
-  tokens. Busy chats, queued prompts, permissions, background tasks, request-setting changes,
-  usage warnings/limits and fast mode prevent an automatic request. Eligibility is shown in the
-  dialog. Requires session host 1.0.65 or later for Claude and 1.0.67 or later for other providers;
-  finish ongoing work before fully quitting and reopening to replace an older host. Updating the
-  window alone keeps that host and its chats.
+- **Idle compaction**: on by default, as in Claude Code; setting **Idle compaction → Off** in
+  `/config idle` or Chat settings, in any scope, stops it. ClaudeGUI schedules Claude Code's native
+  `/compact`, with a default 200,000-token minimum. Claude chats run at about 54 minutes only with a
+  reported warm one-hour prompt cache; cold/five-minute caches and missed cache windows are skipped.
+  GPT and other providers instead use 54 minutes from the latest finished turn or interaction in
+  that chat, without a Claude cache report. Their overdue timers can run after sleep and may use
+  uncached model tokens. Both schedules start only after a model response in the current process and
+  never start stopped chats. The same field includes a minimum-token editor; values below 100,000
+  are raised to 100,000. The app owns scheduling because Claude Code's terminal idle timer does not
+  run in ordinary SDK sessions; native `/compact` owns summarization. It uses model tokens. Busy
+  chats, queued prompts, permissions, request-setting changes, usage warnings/limits and fast mode
+  prevent an automatic request. Eligibility is shown in the dialog. Requires session host 1.0.65 or
+  later for Claude and 1.0.67 or later for other providers; hosts before 1.0.81 treat an unset value
+  as Off; finish ongoing work before fully quitting and reopening to replace an older host. Updating
+  the window alone keeps that host and its chats.
 - **Rendered chat**: GitHub-flavoured markdown with tables and syntax-highlighted code, collapsible
   tool cards (Bash command + output, Edit diffs, Write previews, Read results, Grep/Glob, Agent
   subagents with nested transcripts, TodoWrite checklists), thinking blocks, per-turn duration.
