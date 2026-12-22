@@ -12,6 +12,7 @@ import { openFileFromClick } from '@/lib/openFiles'
 import { decodeModelChoice, encodeModelChoice, providerModelLabel, providerModelOptions } from '@/lib/providers'
 import { claudeModelOptions } from '@/lib/models'
 import { dismissedWith, pinnedModelSwitch } from '@/lib/modelSwitch'
+import { modelTooNewFor } from '@/lib/claudeCodeModels'
 import { MessageList } from './MessageList'
 import { FindBox } from './FindBox'
 import { useChatFind } from './useChatFind'
@@ -20,6 +21,7 @@ import { Composer } from './Composer'
 import { FastSwitch } from './FastSwitch'
 import { ContextBar } from './ContextBar'
 import { ModelSwitchBanner } from './ModelSwitchBanner'
+import { OldClaudeCodeBanner } from './OldClaudeCodeBanner'
 import { ChatProvider, type ChatCtx } from './ChatContext'
 import { ContextMenu, type MenuItem } from '../common/ContextMenu'
 import { RewindDialog } from '../dialogs/RewindDialog'
@@ -121,6 +123,26 @@ export function ChatView({ record, live }: { record: SessionRecord; live: Sessio
     const st = useStore.getState()
     void st.setSettings({ dismissedModelSwitches: dismissedWith(st.settings?.dismissedModelSwitches, id) })
   }, [])
+  // The chat's running Claude Code is too old for its model (see modelTooNewFor). A restart asked
+  // for here keeps the notice up, saying so, until the new Claude Code reports its models.
+  const appClaudeVersion = useStore((s) => s.appInfo?.claudeVersion)
+  const tooNew = modelTooNewFor(record, live)
+  const [oldClaudeCodeClosed, setOldClaudeCodeClosed] = useState<string>()
+  const oldClaudeCodeKey = `${live?.processStartedAt ?? ''}|${tooNew ?? ''}`
+  // A closed notice comes back once the chat's Claude Code restarts or the chat moves to another model.
+  useEffect(() => {
+    if (oldClaudeCodeClosed !== undefined && oldClaudeCodeClosed !== oldClaudeCodeKey) setOldClaudeCodeClosed(undefined)
+  }, [oldClaudeCodeClosed, oldClaudeCodeKey])
+  const [restarting, setRestarting] = useState<{ from?: number; at: number; model: string }>()
+  useEffect(() => {
+    if (!restarting) return
+    if (live?.processAlive && live.processStartedAt !== restarting.from && !tooNew) {
+      setRestarting(undefined)
+      return
+    }
+    const t = setTimeout(() => setRestarting(undefined), Math.max(0, restarting.at + 30_000 - Date.now()))
+    return () => clearTimeout(t)
+  }, [restarting, live?.processAlive, live?.processStartedAt, tooNew])
   // A chat is loaded from the end of its transcript; anything above 0 means there is more of it
   // in the file, which is read when the chat is scrolled to the top. Where the window's rows begin
   // is its own (store.rowsFrom); a session host of 1.0.54 or older keeps it in the live state.
@@ -384,6 +406,17 @@ export function ChatView({ record, live }: { record: SessionRecord; live: Sessio
   const group = record.groupId ? groups.find((g) => g.id === record.groupId) : undefined
   const gColor = groupColorFor(group, dark)
   const fail = (err: unknown) => toast((err as Error).message, 'error')
+  const restartClaudeCode = async () => {
+    if (!tooNew) return
+    setRestarting({ from: live?.processStartedAt, at: Date.now(), model: tooNew })
+    try {
+      await window.api.sessions.stop(record.id)
+      await window.api.sessions.start(record.id)
+    } catch (err) {
+      setRestarting(undefined)
+      fail(err)
+    }
+  }
   const [pushing, setPushing] = useState(false)
   // Commit and push straight from the chat, without hunting for the Git tab first.
   const pushNow = async () => {
@@ -607,6 +640,16 @@ export function ChatView({ record, live }: { record: SessionRecord; live: Sessio
           <span className="spacer" />
           <ContextBar sessionId={record.id} live={live} />
         </div>
+        {live && (restarting || (tooNew && oldClaudeCodeClosed !== oldClaudeCodeKey)) && (
+          <OldClaudeCodeBanner
+            live={live}
+            model={restarting?.model ?? tooNew!}
+            appClaudeVersion={appClaudeVersion}
+            restarting={Boolean(restarting)}
+            onRestart={() => void restartClaudeCode()}
+            onClose={() => setOldClaudeCodeClosed(oldClaudeCodeKey)}
+          />
+        )}
         {modelSwitch && (
           <ModelSwitchBanner
             pin={modelSwitch}

@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.0.83 — 2026-12-22
+
+### Chats whose Claude Code is too old for their model
+
+- A chat keeps the Claude Code it was started with until that process restarts, so after an update
+  a running chat can still be on the older version. If such a chat is set to a model that this
+  version does not know, Claude Code runs it as an unknown model, with a smaller context window.
+  Claude Code 2.1.301 gave Opus 5.6, Sonnet 5.6 and Fable 5.2 a window of 200k tokens, where 2.1.354
+  gives them 1M. A chat with that window is compacted at about 167k tokens and shows about 40% used
+  right after each compaction. Idle compaction, which starts at 200k tokens, never runs in it.
+- Such a chat now pins an amber notice above the conversation. The notice names the model, the
+  chat's Claude Code version, its context window and the version ClaudeGUI has now. Its
+  **Restart Claude Code** button stops the chat's Claude Code and starts it again on the new
+  version, keeping the conversation.
+  - The button waits until the chat is idle.
+  - If background tasks are running, it first says how many it will end.
+  - Nothing restarts unless the button is pressed.
+- Whether a model is too new is read from the models the chat's own Claude Code reports, so the
+  notice works with a session host that is already running.
+- A new test runs the bundled Claude Code and checks that it knows every Claude model in the
+  model pickers.
+
 ## 1.0.82 — 2026-12-21
 
 ### New Claude models

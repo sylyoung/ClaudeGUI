@@ -109,6 +109,9 @@ repository (ClaudeGUI → Check for Updates…).
   itself (a refused request sent again on another model, an overloaded or unavailable model, a model
   that needs usage credits), the chat shows an amber card where it happened and pins the latest
   switch above the conversation until you close it or choose a model.
+- **Old Claude Code noticed**: if a chat still runs an older Claude Code that does not know the model
+  it is set to (and so gives it a smaller context window), the chat says so and offers to restart
+  its Claude Code on the version ClaudeGUI has now.
 - **Models of other providers in the same picker** — GPT through the Codex bridge of your ChatGPT
   subscription, DeepSeek, Kimi: Settings → Claude lists a launcher command per provider (the
   `cc-gpt`, `cc-ds`, `cc-kimi` functions of your shell). The app runs the launcher the way the
