@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.0.84 — 2026-12-22
+
+### Updates no longer stop the chats
+
+- Two in-app updates stopped the session host, and with it every chat's Claude Code. The system log
+  shows why. When the old window quits, macOS checks whether ClaudeGUI may leave processes running,
+  and it reads the installed app's signature to decide. The update helper was swapping the app
+  bundle at that same moment, so the check failed. macOS then ended the session host and the helper
+  itself, which left the previous bundle behind.
+- The helper now waits 5 seconds after the old window exits before it touches the installed bundle.
+  macOS's check comes within a tenth of a second of the exit.
+- After an update, the app checks whether the session host that was running before it survived. If
+  it did not, the app says so, instead of reporting that the sessions kept running.
+- The fix takes effect from the update after this one: installing 1.0.84 still uses the update
+  helper of the version being replaced.
+
 ## 1.0.83 — 2026-12-22
 
 ### Chats whose Claude Code is too old for their model

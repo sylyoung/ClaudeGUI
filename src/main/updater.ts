@@ -38,9 +38,21 @@ interface PendingMarker {
   at: number
   bundlePath: string
   logFile: string
+  /** The session host running when the update began, which an update must leave running. */
+  hostPid?: number
 }
 
 const LOG_TAIL = 400
+
+/** Whether a process exists; one this user may not signal still counts as running. */
+function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === 'EPERM'
+  }
+}
 const STEP_COUNT = 4
 
 export class Updater {
@@ -102,6 +114,10 @@ export class Updater {
     const applied = parseVersion(marker.to) ? compareVersions(this.deps.appVersion, marker.to) >= 0 : marker.to === this.deps.appVersion
     if (applied) {
       this.deps.log(`[update] applied ${marker.from} -> ${this.deps.appVersion}`)
+      if (marker.hostPid && !isAlive(marker.hostPid)) {
+        this.deps.log(`[update] the session host (pid ${marker.hostPid}) did not survive the update`)
+        return { kind: 'error', text: `Updated to ClaudeGUI ${this.deps.appVersion}, but the session host stopped during the update, so every chat's Claude Code process ended. A chat starts again with its next message; background tasks that were running in it have to be started again. See the update log in Settings → About.` }
+      }
       return { kind: 'success', text: `Updated to ClaudeGUI ${this.deps.appVersion}. Sessions and their background tasks kept running.` }
     }
     this.deps.log(`[update] marker says ${marker.to} but running ${this.deps.appVersion}`)
@@ -427,6 +443,16 @@ export class Updater {
 
   // ------------------------------------------------------------------ apply
 
+  /** The pid of the running session host, from the file it keeps in the data folder. */
+  private hostPid(): number | undefined {
+    try {
+      const pid = (JSON.parse(fs.readFileSync(path.join(this.deps.userDataPath, 'session-host.json'), 'utf8')) as { pid?: unknown }).pid
+      return typeof pid === 'number' && pid > 0 ? pid : undefined
+    } catch {
+      return undefined
+    }
+  }
+
   /** Hand over to the helper script and quit; the script swaps the bundle and reopens the app. */
   async apply(): Promise<void> {
     if (this.state.status !== 'ready') throw new Error('No update has been built yet')
@@ -437,7 +463,7 @@ export class Updater {
     this.set({ status: 'applying', step: 'Restarting into the new version…' })
     const script = path.join(this.workDir, 'apply-update.sh')
     fs.writeFileSync(script, APPLY_SCRIPT, { mode: 0o755 })
-    const marker: PendingMarker = { from: this.state.currentVersion, to: this.state.latestVersion || '?', at: Date.now(), bundlePath: target, logFile: this.logFile }
+    const marker: PendingMarker = { from: this.state.currentVersion, to: this.state.latestVersion || '?', at: Date.now(), bundlePath: target, logFile: this.logFile, hostPid: this.hostPid() }
     fs.writeFileSync(this.markerPath, JSON.stringify(marker, null, 2))
     this.logLine(`handing over to ${script}`)
     // `open` does not forward the environment; keep ClaudeGUI's own overrides (isolated data dir, debug port…).
@@ -449,7 +475,7 @@ export class Updater {
   }
 }
 
-const APPLY_SCRIPT = `#!/bin/bash
+export const APPLY_SCRIPT = `#!/bin/bash
 # ClaudeGUI update helper: wait for the app to exit, swap the bundle in place, reopen the app and
 # make sure it came back (the app deletes the marker file as soon as it starts).
 # Usage: apply-update.sh <app pid> <installed bundle> <new bundle> <log file> <marker file> [--env VAR=value ...]
@@ -487,6 +513,13 @@ launch() {
 say "waiting for pid $PID to exit"
 for i in $(seq 1 240); do kill -0 "$PID" 2>/dev/null || break; sleep 0.25; done
 if kill -0 "$PID" 2>/dev/null; then say "app still running after 60 s, giving up"; exit 1; fi
+# When the app exits, macOS decides whether the processes it started (the session host, and this
+# script) may keep running, and reads the installed bundle's signature to ask. A bundle being
+# swapped at that moment makes the check fail, and macOS then ends those processes ("askBTM: Error
+# -98 ... scheduling its subordinates' termination" from loginwindow); that is how two updates
+# stopped every chat. The check comes within a tenth of a second of the exit: let it finish first.
+say "the app has exited; waiting 5 s for macOS to finish with it"
+sleep 5
 OLD="\${TARGET%.app}.previous.app"
 rm -rf "$OLD"
 if [ -e "$TARGET" ]; then

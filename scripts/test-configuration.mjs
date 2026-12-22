@@ -5,7 +5,7 @@ import { builtinModules } from 'node:module'
 import { build } from 'vite'
 
 const root = process.cwd()
-const suite = process.argv.includes('--idle-compaction') ? 'idleCompaction' : process.argv.includes('--history') ? 'history' : process.argv.includes('--model-switch') ? 'modelSwitch' : process.argv.includes('--claude-code-models') ? 'claudeCodeModels' : 'configuration'
+const suite = process.argv.includes('--idle-compaction') ? 'idleCompaction' : process.argv.includes('--history') ? 'history' : process.argv.includes('--model-switch') ? 'modelSwitch' : process.argv.includes('--claude-code-models') ? 'claudeCodeModels' : process.argv.includes('--updater') ? 'updater' : 'configuration'
 const parent = path.join(root, 'sandbox/tmp')
 fs.mkdirSync(parent, { recursive: true })
 const scratch = fs.mkdtempSync(path.join(parent, 'configuration-tests-'))
@@ -16,7 +16,7 @@ execFileSync('git', ['init', '--quiet', scratch], { env: { PATH: process.env.PAT
 try {
   await build({
     configFile: false, logLevel: 'warn',
-    resolve: { alias: { '@shared': path.join(root, 'src/shared') } },
+    resolve: { alias: { '@shared': path.join(root, 'src/shared'), electron: path.join(root, 'tests/stubs/electron.ts') } },
     build: {
       target: 'node22', outDir: path.join(scratch, 'build'), emptyOutDir: true,
       lib: { entry: path.join(root, `tests/${suite}.test.ts`), formats: ['es'], fileName: () => `${suite}.test.mjs` },
