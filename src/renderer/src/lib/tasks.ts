@@ -1,4 +1,5 @@
 import type { BackgroundTaskView, SessionLiveState } from '@shared/types'
+import { shownContextWindow } from '@shared/contextWindow'
 
 export function isAgentTask(t: BackgroundTaskView): boolean {
   return /agent|teammate/i.test(t.taskType)
@@ -22,17 +23,37 @@ export function taskCounts(live: SessionLiveState | undefined): { background: nu
 
 export const DEFAULT_CONTEXT_WINDOW = 200_000
 
-/** Percentage of the context window in use (0-100+), or undefined when nothing is known yet. */
+/**
+ * Percentage of the model's context window in use (0-100+), or undefined when nothing is known yet.
+ * Claude Code's own percentage is used while it measures against the model's window; when it
+ * measures against a lower "auto" window, the share of the model's window is shown instead, so a
+ * compacted chat reads as small as it is (shared/contextWindow.ts).
+ */
 export function contextPercent(live: SessionLiveState | undefined): number | undefined {
   if (!live) return undefined
-  if (live.contextUsage) return live.contextUsage.percentage
-  if (live.contextTokens && live.contextWindow) return Math.round((live.contextTokens / live.contextWindow) * 100)
-  if (live.contextTokens) return Math.round((live.contextTokens / DEFAULT_CONTEXT_WINDOW) * 100)
+  const window = contextWindowOf(live)
+  if (live.contextUsage) {
+    if (window === live.contextUsage.maxTokens) return live.contextUsage.percentage
+    return Math.round((live.contextUsage.totalTokens / window) * 100)
+  }
+  if (live.contextTokens) return Math.round((live.contextTokens / window) * 100)
   return undefined
 }
 
+/** The window context is shown against: the model's own window when Claude Code reported it. */
 export function contextWindowOf(live: SessionLiveState | undefined): number {
-  return live?.contextUsage?.maxTokens || live?.contextWindow || DEFAULT_CONTEXT_WINDOW
+  return shownContextWindow(live, DEFAULT_CONTEXT_WINDOW)
+}
+
+/**
+ * Where Claude Code compacts this chat automatically, and the lower "auto" window behind it when
+ * there is one, for the context bar's details; undefined when Claude Code did not say.
+ */
+export function compactionPoint(live: SessionLiveState | undefined): { at: number; autoWindow?: number; ahead?: number } | undefined {
+  const cu = live?.contextUsage
+  if (!cu?.autoCompactThreshold) return undefined
+  const lowered = cu.maxTokens < contextWindowOf(live)
+  return { at: cu.autoCompactThreshold, autoWindow: lowered ? cu.autoWindow ?? cu.maxTokens : undefined, ahead: !lowered ? cu.autoWindowAhead : undefined }
 }
 
 /** Tokens in the context, as far as the session has reported them. */

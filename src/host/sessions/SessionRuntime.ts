@@ -52,6 +52,7 @@ import { readTranscriptIndex } from './transcriptIndex'
 import { projectDirFor } from './paths'
 import { splitList } from '@shared/util'
 import { modelSwitchOf } from '@shared/modelSwitch'
+import { contextUsageView, modelWindowFromResult } from '@shared/contextWindow'
 import { IDLE_COMPACTION_MIN_TOKENS_ENV, configPatch, configValueAt, sameConfig, sessionConfig, setConfigValue, startupResets, validateClaudeConfig, type ConfigValues, type NativeConfigSnapshot } from '@shared/claudeConfig'
 import { idleCompactionCache, idleCompactionPlan, idleCompactionRequestSettingsChanged, idleCompactionRequestSettingsKey } from './idleCompaction'
 
@@ -2084,14 +2085,7 @@ export class SessionRuntime {
     this.contextRefreshing = true
     try {
       const r = await this.q.getContextUsage({ detail })
-      const view: ContextUsageView = {
-        totalTokens: r.totalTokens,
-        maxTokens: r.rawMaxTokens || r.maxTokens,
-        percentage: r.percentage,
-        model: (r as { model?: string }).model ?? this.live.model,
-        categories: r.categories.map((c) => ({ name: c.name, tokens: c.tokens, color: c.color, kind: c.isDeferred ? 'deferred' : undefined })),
-        checkedAt: Date.now()
-      }
+      const view = contextUsageView(r, this.live.model, Date.now())
       this.live.contextUsage = view
       this.live.contextWindow = view.maxTokens
       if (view.totalTokens > 0) this.live.contextTokens = view.totalTokens
@@ -2242,6 +2236,12 @@ export class SessionRuntime {
         } : undefined
         this.transcript.apply(msg, ts)
         this.noteFastMode(msg.fast_mode_state, msg.fast_mode_disabled_reason)
+        // The model's own context window, which Claude Code keeps reporting here even when it
+        // measures the chat against a lower "auto" window (shared/contextWindow.ts).
+        {
+          const window = modelWindowFromResult((msg as { modelUsage?: Parameters<typeof modelWindowFromResult>[0] }).modelUsage, [this.live.model, this.runAs?.run, this.record.model])
+          if (window) this.live.modelWindow = window
+        }
         // Claude Code's prompt cache holds this turn's conversation from here; a recap asked for
         // while it lasts is answered out of it instead of being paid for again.
         this.lastTurnEndedAt = Date.now()

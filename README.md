@@ -112,6 +112,9 @@ repository (ClaudeGUI → Check for Updates…).
 - **Old Claude Code noticed**: if a chat still runs an older Claude Code that does not know the model
   it is set to (and so gives it a smaller context window), the chat says so and offers to restart
   its Claude Code on the version ClaudeGUI has now.
+- **Context against the model's window**: the sidebar and the context bar show a chat's context as a
+  share of the model's own window, also when Claude Code compacts earlier on its lower "auto"
+  window; the bar's details say where Claude Code will compact and how `/autocompact` changes it.
 - **Models of other providers in the same picker** — GPT through the Codex bridge of your ChatGPT
   subscription, DeepSeek, Kimi: Settings → Claude lists a launcher command per provider (the
   `cc-gpt`, `cc-ds`, `cc-kimi` functions of your shell). The app runs the launcher the way the

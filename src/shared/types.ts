@@ -1,6 +1,8 @@
 // Shared IPC contract between the Electron main process and the renderer.
 // Everything crossing the bridge must be structured-clone friendly (plain data).
 
+import type { ModelWindow } from './contextWindow'
+
 export type PermissionMode = 'default' | 'acceptEdits' | 'bypassPermissions' | 'plan' | 'dontAsk' | 'auto'
 export type EffortLevel = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 
@@ -262,6 +264,11 @@ export interface SessionLiveState {
   contextTokens?: number
   contextWindow?: number
   contextUsage?: ContextUsageView
+  /**
+   * The model's own context window, from the last turn's result (shared/contextWindow.ts). It can
+   * be larger than contextUsage.maxTokens when Claude Code compacts earlier (its "auto" window).
+   */
+  modelWindow?: ModelWindow
   rateLimit?: RateLimitView
   unread: number
   lastActivityAt: number
@@ -896,12 +903,23 @@ export interface AuthState {
 
 export interface ContextUsageView {
   totalTokens: number
-  /** The window the percentage is measured against (auto-compact window). */
+  /**
+   * The window Claude Code measures the percentage against: the model's window, or the lower
+   * "auto" window Claude Code chose for the account (see modelWindow on the live state).
+   */
   maxTokens: number
   percentage: number
   model?: string
   categories: { name: string; tokens: number; kind?: string; color?: string }[]
   checkedAt: number
+  /** Where Claude Code compacts this chat automatically, in tokens; absent when auto-compact is off. */
+  autoCompactThreshold?: number
+  /** The lower window Claude Code's "auto" setting gives this chat now (its autoWindow). */
+  autoWindow?: number
+  /** The lower window "auto" will give it once the conversation passes 200k tokens (its autoWindowAhead). */
+  autoWindowAhead?: number
+  /** Where Claude Code's window choice comes from, in its own words ("model-default", "experiment", "settings", …). */
+  autocompactSource?: string
 }
 
 // ---------------------------------------------------------------------------

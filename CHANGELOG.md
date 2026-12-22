@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.0.85 — 2026-12-22
+
+### Context shown against the model's window after a compaction
+
+- Claude Code 2.1.354 can put a subscription account on a lower "auto" compaction window (it names
+  the source "experiment"). Once a conversation passes 200k tokens, Claude Code measures it against
+  that window instead of the model's: 400k tokens for every current Claude model, where the model has
+  1M. Its context report then gives 400k as the window and its percentage follows. So a chat of
+  about 80k tokens right after a compaction read as 20%, about what it read before compacting, and
+  the sidebar looked as if it had not updated.
+- The sidebar, the chat's context bar and the Tasks panel now show context as a share of the model's
+  own window. Claude Code still reports that window at the end of every turn (the result's
+  `modelUsage[model].contextWindow`), and the session host now keeps it. Where Claude Code measures
+  against the model's window, its own percentage is shown as before; a window Claude Code reports
+  as larger (a provider's) is never shrunk.
+- The context bar's tooltip and details now say where Claude Code compacts the chat, and name its
+  "auto" window when that is lower, with `/autocompact` as the command that changes it.
+- The details popover wraps its text instead of running past its right edge.
+- The model's window comes from the session host, so this shows once the session host has restarted
+  with this version; until then the bar keeps Claude Code's own figure.
+
 ## 1.0.84 — 2026-12-22
 
 ### Updates no longer stop the chats
