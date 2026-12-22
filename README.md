@@ -105,6 +105,10 @@ repository (ClaudeGUI → Check for Updates…).
   interrupted prompt back into the box.
 - **Model / permission mode / effort** switchable per session at any time; the option lists show the
   full names (model id, "acceptEdits — accept file edits automatically", "xhigh — extra high"…).
+- **Automatic model switches you cannot miss**: when Claude Code moves a chat to another model by
+  itself (a refused request sent again on another model, an overloaded or unavailable model, a model
+  that needs usage credits), the chat shows an amber card where it happened and pins the latest
+  switch above the conversation until you close it or choose a model.
 - **Models of other providers in the same picker** — GPT through the Codex bridge of your ChatGPT
   subscription, DeepSeek, Kimi: Settings → Claude lists a launcher command per provider (the
   `cc-gpt`, `cc-ds`, `cc-kimi` functions of your shell). The app runs the launcher the way the

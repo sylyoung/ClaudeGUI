@@ -22,11 +22,13 @@ const claudeModels = [
   ['claude-fable-5-2', 'Fable 5.2'],
   ['claude-fable-5-1', 'Fable 5.1'],
   ['claude-fable-5', 'Fable 5'],
+  ['claude-opus-5-6', 'Opus 5.6'],
   ['claude-opus-5-5', 'Opus 5.5'],
   ['claude-opus-5', 'Opus 5'],
   ['claude-opus-4-8', 'Opus 4.8'],
   ['claude-opus-4-7', 'Opus 4.7'],
   ['claude-opus-4-6', 'Opus 4.6'],
+  ['claude-sonnet-5-6', 'Sonnet 5.6'],
   ['claude-sonnet-5-5', 'Sonnet 5.5'],
   ['claude-sonnet-5', 'Sonnet 5'],
   ['claude-sonnet-4-6', 'Sonnet 4.6'],
@@ -130,7 +132,7 @@ test('native pickers share the current Claude releases and retain earlier choice
   const options = claudeModelOptions()
   assert.deepEqual(options.map((m) => m.value), CLAUDE_MODELS)
   assert.equal(new Set(CLAUDE_MODELS).size, CLAUDE_MODELS.length)
-  for (const id of ['claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-fable-5-1']) {
+  for (const id of ['claude-fable-5-2', 'claude-opus-5-6', 'claude-sonnet-5-6', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-fable-5-1']) {
     assert.equal(options.find((m) => m.value === id)?.label, `${modelLabel(id)} (${id})`)
   }
 })
@@ -147,6 +149,8 @@ test('an older running CLI catalog cannot hide current concrete Claude releases'
   assert.equal(options.filter((m) => m.value === 'claude-opus-5-5').length, 1)
   assert.equal(options.find((m) => m.value === 'claude-opus-5-5').hint, 'CLI description')
   assert.ok(options.some((m) => m.value === 'claude-fable-5-2'))
+  assert.ok(options.some((m) => m.value === 'claude-opus-5-6'))
+  assert.ok(options.some((m) => m.value === 'claude-sonnet-5-6'))
   assert.ok(options.some((m) => m.value === 'claude-sonnet-5-5'))
   assert.ok(options.some((m) => m.value === 'claude-haiku-5-5'))
   assert.deepEqual(reported, original)

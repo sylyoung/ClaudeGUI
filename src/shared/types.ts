@@ -59,6 +59,11 @@ export interface SessionRecord {
   handoffNote?: string
   /** When that note was written (epoch ms). */
   handoffNoteAt?: number
+  /**
+   * The last time Claude Code moved this chat to another model by itself, kept with the chat so the
+   * window can pin it above the conversation however far back it lies. Choosing a model clears it.
+   */
+  modelSwitch?: ModelSwitchView
   pinned?: boolean
   archived?: boolean
   source: 'gui' | 'cli-import'
@@ -385,6 +390,37 @@ export interface AssistantChatMessage {
   parentToolUseId: string | null
   subagentType?: string
 }
+/**
+ * Claude Code answered with another model than the chat's own, without being asked: its notices
+ * model_refusal_fallback, model_fallback and model_consent_fallback. Carried as `data.modelSwitch`
+ * on the row of the notice and, for a switch of the chat itself, as SessionRecord.modelSwitch.
+ */
+export interface ModelSwitchView {
+  /** uuid of Claude Code's notice, which is also the id of its row in the chat. */
+  id: string
+  at: number
+  from: string
+  to: string
+  /**
+   * refusal: the model refused and the request was sent again on another one; failure: the model
+   * was unavailable (overloaded, retired, not allowed, a server error); credits: the model needs
+   * usage credits that were not given.
+   */
+  cause: 'refusal' | 'failure' | 'credits'
+  /**
+   * session: the chat stays on `to` until a model is chosen or its process starts again; turn: only
+   * the turn that failed, the next one tries `from` again; reply: only one subagent or side-question
+   * answer, the chat itself kept its model.
+   */
+  lasts: 'session' | 'turn' | 'reply'
+  /** Claude Code's reason as it gave it: the refusal category, the failure, or the consent answer. */
+  trigger?: string
+  /** Claude Code also made `to` the saved default model (the usage-credit prompt can do that). */
+  savedAsDefault?: boolean
+  /** Claude Code's own wording of the notice. */
+  text: string
+}
+
 export interface SystemChatMessage {
   kind: 'system'
   id: string
@@ -676,6 +712,8 @@ export interface AppSettings {
   defaultCwd: string
   sendWithEnter: boolean
   recentDirectories: string[]
+  /** Automatic model switches whose pinned notice was closed (ModelSwitchView ids, newest last). */
+  dismissedModelSwitches: string[]
 
   // ---- Appearance
   theme: ThemeMode

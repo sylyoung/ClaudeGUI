@@ -1,5 +1,5 @@
 {
-  "sdkVersion": "0.3.301",
+  "sdkVersion": "0.3.354",
   "type": "object",
   "properties": {
     "$schema": {
@@ -9,6 +9,10 @@
     "apiKeyHelper": {
       "type": "string",
       "description": "Path to a script that outputs authentication values"
+    },
+    "customHeadersHelper": {
+      "type": "string",
+      "description": "Command that outputs a JSON object of HTTP headers to add to model requests. Set in MDM or the managed settings file, it also adds them to sign-in, token refresh and settings requests to a Claude apps gateway. Requests that carry them follow no redirect. It runs again in the background after 5 minutes (or CLAUDE_CODE_CUSTOM_HEADERS_HELPER_TTL_MS). Requests wait for a new run shortly before a JWT it printed expires, and after a 401 or 403 response. Its headers override ANTHROPIC_CUSTOM_HEADERS. A run that outputs an Authorization, Host, x-api-key, If-* or anthropic-* header fails. A failed background run keeps the previous headers. After any other failed run, requests are sent without its headers. Honored from managed settings and user settings only. An empty string in --settings turns off one from user settings. If managed settings set ANTHROPIC_CUSTOM_HEADERS, only a managed helper runs. Set next to forceLoginGatewayUrl in MDM or the managed settings file, it takes precedence over server-managed settings."
     },
     "proxyAuthHelper": {
       "type": "string",
@@ -73,11 +77,11 @@
     },
     "cleanupPeriodDays": {
       "type": "number",
-      "description": "Number of days to retain chat transcripts before automatic cleanup (default: 30). Minimum 1. Use a large value for long retention; use --no-session-persistence to disable transcript writes entirely."
+      "description": "Number of days to retain chat transcripts before automatic cleanup (default: 30). Minimum 1. Use a large value for long retention; use --no-session-persistence to disable transcript writes entirely. Cleanup deletes data only on this computer, not anything stored by Anthropic."
     },
     "desktopSessionCleanupPeriodDays": {
       "type": "number",
-      "description": "Retention ceiling in days for session transcripts created or last written by a desktop-host surface (Claude Desktop, Cowork), which are otherwise exempt from the cleanupPeriodDays sweep. 0 (the default) means no ceiling: such transcripts are kept until deleted another way. Unlike cleanupPeriodDays, 0 is allowed because this setting never disables writes — it only bounds an exemption from deletion. The ceiling is a hard cap: it also bounds an active archive grace, so the grace window of a release marker never keeps files past the ceiling. Ignored when cleanupPeriodDays is managed by org policy. A ceiling at or below cleanupPeriodDays effectively disables the exemption: those transcripts age out on the regular cleanupPeriodDays schedule, so the effective retention is whichever of the two periods is longer."
+      "description": "Retention ceiling in days for session transcripts created or last written by a desktop-host surface (Claude Desktop, Cowork), which are otherwise exempt from the cleanupPeriodDays sweep. 0 (the default) means no ceiling: such transcripts are kept until deleted another way. Unlike cleanupPeriodDays, 0 is allowed because this setting never disables writes — it only bounds an exemption from deletion. The ceiling is a hard cap: it also bounds an active archive grace, so the grace window of a release marker never keeps files past the ceiling. Ignored when cleanupPeriodDays is managed by org policy. A ceiling at or below cleanupPeriodDays effectively disables the exemption: those transcripts age out on the regular cleanupPeriodDays schedule, so the effective retention is whichever of the two periods is longer. Cleanup deletes data only on this computer, not anything stored by Anthropic."
     },
     "syncClaudeAiSkills": {
       "type": "boolean",
@@ -136,6 +140,21 @@
       ],
       "description": "Customize attribution text for commits and PRs. Each field defaults to the standard Claude Code attribution if not set. Set to false to hide all attribution, the same as { \"commit\": \"\", \"pr\": \"\", \"sessionUrl\": false }. Setting it to true is the same as leaving it out. Older Claude Code versions reject true or false here, so use the object form in settings files shared across versions."
     },
+    "attributionProject": {
+      "type": "string",
+      "description": "The claude.ai Project this session names for your organization's usage reports: the Project's ID, starting with \"claude_proj_\" or \"chan_\", or the UUID of a \"claude_proj_\" Project. An empty string names none and stops lower-precedence files from naming one; the organization default still applies. A Project is sent only when Claude Code uses your claude.ai login, connects directly to the Anthropic API, is not in a cloud session, and CLAUDE_CODE_ATTRIBUTION_HEADER is not 0. CLAUDE_CODE_ATTRIBUTION_PROJECT takes precedence over it. Set in managed settings, it overrides people's own settings files. A project's .claude/settings.json and settings.local.json count only once the folder is trusted; for runs in a folder nobody has trusted, such as CI, use CLAUDE_CODE_ATTRIBUTION_PROJECT. In a git repository, files in folders above the starting folder, up to the root, can count too, nearest first, unless Claude Code can't confirm that they are safe to read. Behind a Claude apps gateway that reports usage by group, name one of your groups instead, such as \"payments\"; CLAUDE_CODE_ATTRIBUTION_HEADER does not affect that."
+    },
+    "attributionProjectPolicy": {
+      "type": "object",
+      "properties": {
+        "default": {
+          "type": "string",
+          "description": "The Project used when neither CLAUDE_CODE_ATTRIBUTION_PROJECT nor attributionProject names one: its ID, starting with \"claude_proj_\" or \"chan_\", or the UUID of a \"claude_proj_\" Project. Behind a Claude apps gateway that reports usage by group, a group name instead."
+        }
+      },
+      "additionalProperties": false,
+      "description": "Your organization's default for attributionProject. Only honored from managed settings (server-managed, MDM / OS policy, or managed-settings.json); ignored in user, project, local and --settings sources."
+    },
     "includeCoAuthoredBy": {
       "type": "boolean",
       "description": "Deprecated: Use attribution instead. Whether to include Claude's co-authored by attribution in commits and PRs (defaults to true)"
@@ -185,7 +204,44 @@
         },
         "blockReadsOutsideWorkingDirectories": {
           "type": "boolean",
-          "description": "Refuse file-tool reads (Read, Grep, Glob, LSP) outside the working directories in every permission mode; true in any settings source wins. Also set when the user picks \"block\" on the one-time auto-mode prompt for a read outside the working directories."
+          "description": "Refuse file-tool reads (Read, Grep, Glob, LSP) outside the working directories in every permission mode; true in any settings source wins. No allow rule lifts it. Also binds shell commands: one that names a path outside them is asked about (in auto mode, the classifier may decide instead), and the sandbox, where it is on, denies such reads."
+        },
+        "blockWritesOutsideWorkingDirectories": {
+          "type": "boolean",
+          "description": "Refuse file-tool writes (Write, Edit, NotebookEdit) outside the working directories in every permission mode; true in any settings source wins. No allow rule lifts it. Files that Claude Code keeps for the session are not refused: its plan files, scratchpad and background job folder, and the auto-memory of this project, unless a repository settings file points it elsewhere (a setting of the program that starts Claude Code can narrow this and the working directories). Nothing runs them unless the model asks. Also refuses file-tool writes to Claude Code settings files, inside the working directories too, and takes EnterWorktree and ExitWorktree, which move the working directory, out of the tools on offer (a setting of the program that starts Claude Code can keep them). Does not limit shell commands, MCP tools, the programs that hooks run, or the memory tools. Cloud sessions (Claude Code on the web), whose file tools run in a container that is itself the boundary, may not apply it."
+        },
+        "blockReadsExemptPaths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "For the program that starts Claude Code: read only from --settings and from settings that program sends while the session runs; ignored in user, project, local and managed settings. Absolute paths, each a folder with all below it or one file, that blockReadsOutsideWorkingDirectories lets through beside the working directories. It allows nothing: an allow rule, the permission mode or the user still decides each read, as with that setting off, and a shell command that hands such a path to a program is still asked about (in auto mode, the classifier may decide instead) unless a Read allow rule covers it. The paths do not become working directories, so blockWritesOutsideWorkingDirectories refuses writes to them, and they are not told to MCP servers or to the model. Each path counts as written: a link in it is not followed and a pattern is not expanded, so list every spelling that a read may arrive by. Ignored: an entry that starts with ~, has a \"..\" segment or has white space at either end (as written or once normalized), a relative or network path, and the root of a filesystem. Does not change what sandboxed commands may read (sandbox.filesystem.allowRead does)."
+        },
+        "workingDirectoriesAsGiven": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "For the program that starts Claude Code: read only from --settings and from settings that program sends while the session runs; ignored in user, project, local and managed settings. Absolute paths of working directories, each spelled exactly as it is passed, letter case included (the session folder, --add-dir, permissions.additionalDirectories). To decide what lies inside a listed working directory, Claude Code takes it as written and follows no link at it, so a link that later stands in its place gives the file tools no access to where the link leads. List real paths: the files of a listed path that runs through a link count as outside the working directories, because where they really are lies outside it. List a mapped network drive by its drive-letter path: Claude Code still derives the UNC form of that path by itself and adds it, as for any mapped drive. A file path that is itself spelled as a UNC path is judged as written, so a link on the share is not seen by that spelling. It adds no working directory and allows nothing. Once listed, a path stays so until the process ends, also if later settings leave it out. White space at either end of an entry is dropped, as it is from the path of the working directory, and a separator or \".\" that this leaves at its end goes too, so the path without them is what is held. Ignored: an entry that is not otherwise normalized (a relative path, one that starts with ~, a \"..\" segment, a separator at its end with no white space after it, unless it is a filesystem root, forward slashes on Windows). Does not change what sandboxed commands may write."
+        },
+        "workingDirectoriesExclude": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "For the program that starts Claude Code: read only from --settings and from settings that program sends while the session runs; ignored in user, project, local and managed settings. Absolute paths, each a folder with all below it or one file, that blockReadsOutsideWorkingDirectories, blockFileToolReadsOutsideWorkingDirectories and blockWritesOutsideWorkingDirectories count as outside every working directory that holds them. A path is refused if it, or where its links lead, lies in a listed path, in any letter case, or above one that no Read deny rule covers (a Grep or Glob rooted there would walk into it; a deny rule keeps those two out, unless a \"!\" rule is also in force); for a search the path judged is its root, not each file found below it. Still let through: a working directory, or for reads a path of blockReadsExemptPaths, that is the listed path or lies inside it, and the files that Claude Code keeps for the session. It allows nothing, binds what those three settings bind, and does nothing with all of them off. Each path counts as written: a link in it is not followed, so list every spelling. Once listed, a path stays listed for the life of the process. Ignored: a relative path, and one that starts with ~, has a \"..\" segment or has white space at either end. Does not change what sandboxed commands may read or write."
+        },
+        "disableAutoMode": {
+          "const": "disable",
+          "description": "Disable auto mode"
+        },
+        "denyInsteadOfPrompting": {
+          "type": "boolean",
+          "description": "Never wait for a person to answer a tool permission prompt: a call that would prompt is denied at once, the model is told, and the turn carries on. This is what --permission-prompts none does for -p, in every kind of session, subagents and agent teams included. Allow rules, the permission mode, auto mode's classifier and PermissionRequest hooks decide first, as they do without it; it only ever denies, and allows nothing. Claude's questions and plan mode's tools are not offered to the model, and an MCP server's request for input is cancelled unless an Elicitation hook answers it. An app or script that answers prompts through canUseTool or --permission-prompt-tool is not asked either: answer from a PermissionRequest hook instead. Read from user settings, --settings and managed settings; project and local settings are ignored, and true in any of those sources wins."
+        },
+        "webFetchAllowRulesSkipAsk": {
+          "type": "boolean",
+          "description": "Managed settings only. With \"WebFetch\" in the managed permissions.ask rules, a site in the managed permissions.allow rules, such as \"WebFetch(domain:example.com)\", is fetched without asking. Every other site still asks."
         },
         "additionalDirectories": {
           "type": "array",
@@ -214,11 +270,11 @@
       "items": {
         "type": "string"
       },
-      "description": "Allowlist of models that users can select. Accepts family aliases (\"opus\" allows any opus version), version prefixes (\"opus-4-5\" allows that version and any model ID that extends it, so \"claude-opus-5\" also allows \"claude-opus-5-5\"), and full model IDs. If undefined, all models are available. If empty array, only the default model is available. Typically set in managed settings by enterprise administrators."
+      "description": "Allowlist of models that users can select. Accepts family aliases (\"opus\" allows any opus version), version prefixes (\"opus-4-5\" allows that version and any model ID that extends it, so \"claude-opus-5\" also allows \"claude-opus-5-5\"), and full model IDs. An entry with a path before the model ID (a gateway route such as \"route/claude-opus-5\") does not allow the plain ID (\"claude-opus-5\"): list the plain ID too if some sessions send requests directly to the Anthropic API. If undefined, all models are available. If empty array, only the default model is available. Typically set in managed settings by enterprise administrators."
     },
     "enforceAvailableModels": {
       "type": "boolean",
-      "description": "When true and availableModels is a non-empty array, the Default model selection is also constrained: if the default model for the user tier is not in availableModels, Default resolves to the first allowed availableModels entry instead. Has no effect when availableModels is unset or an empty array. Typically set in managed settings by enterprise administrators."
+      "description": "When true and availableModels is a non-empty array, the Default model selection is also constrained: if the default model for the user tier is not in availableModels, Default resolves to the model it replaced as default if that is allowed, or else to the first allowed availableModels entry. Has no effect when availableModels is unset or an empty array. Typically set in managed settings by enterprise administrators."
     },
     "availableModelsMatch": {
       "enum": [
@@ -306,22 +362,59 @@
               "cacheRead": {
                 "type": "number"
               },
+              "cacheWrite5m": {
+                "type": "number"
+              },
+              "cacheWrite1h": {
+                "type": "number"
+              },
               "cacheWrite": {
                 "type": "number"
+              },
+              "longPrompt": {
+                "type": "object",
+                "properties": {
+                  "input": {
+                    "type": "number"
+                  },
+                  "output": {
+                    "type": "number"
+                  },
+                  "cacheRead": {
+                    "type": "number"
+                  },
+                  "abovePromptTokens": {
+                    "type": "number"
+                  },
+                  "cacheWrite5m": {
+                    "type": "number"
+                  },
+                  "cacheWrite1h": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "input",
+                  "output",
+                  "cacheRead",
+                  "abovePromptTokens",
+                  "cacheWrite5m",
+                  "cacheWrite1h"
+                ],
+                "additionalProperties": false
               }
             },
             "required": [
               "input",
               "output",
-              "cacheRead",
-              "cacheWrite"
+              "cacheRead"
             ],
             "additionalProperties": false
           }
         }
       },
       "additionalProperties": false,
-      "description": "Price usage at your organization's contracted rates instead of list price. Affects every spend figure Claude Code reports — /cost, the status line, the SDK total_cost_usd, --max-budget-usd, and the OpenTelemetry cost metric and events — which remain USD estimates, not an invoice (the per-Mtok price labels in /model stay at list). \"overrides\" maps a model ID to its USD-per-million-token rates (input, output, cacheRead, cacheWrite — all four required, each 0 to 10000; cacheWrite prices both 5-minute and 1-hour cache writes). A matching row is charged exactly as written; fast-mode and US-data-residency surcharges are not added on top. A key Claude Code itself uses for a built-in model — its ID such as \"claude-sonnet-4-6\", or its first-party, Bedrock (any or no region prefix), Vertex or Foundry ID — covers every dated and provider form of that model; any other key — a gateway model alias, or a spelling Claude Code does not itself use — matches that model ID only (case-insensitive), and such an exact match wins over a built-in row. On Bedrock an application inference profile is matched by its backing model. An invalid row or multiplier is reported and skipped; the rest still apply. \"multiplier\" in (0, 10] scales every computed cost, overridden or not (0.85 = 85% of the price, 1.2 = 120%). Only honored from managed settings (server-managed, MDM / OS policy, or managed-settings.json), or — when none of those sets it — when supplied by a host application that manages the model provider; ignored in user, project, local and --settings sources."
+      "description": "Price usage at your organization's contracted rates instead of list price. Affects every spend figure Claude Code reports — /cost, the status line, the SDK total_cost_usd, --max-budget-usd, and the OpenTelemetry cost metric and events — which remain USD estimates, not an invoice (the per-Mtok price labels in /model stay at list). \"overrides\" maps a model ID to its USD-per-million-token rates, each 0 to 10000. A row needs input, output, cacheRead, and cacheWrite5m and cacheWrite1h; the legacy cacheWrite is the price for whichever of those two is not set. Older versions skip a row without cacheWrite. longPrompt, with abovePromptTokens and all five rates, is for models with a different price for long prompts, such as Haiku 5.5. A matching row is charged exactly as written; fast-mode and US-data-residency surcharges are not added on top. A key Claude Code itself uses for a built-in model — its ID such as \"claude-sonnet-4-6\", or its first-party, Bedrock (any or no region prefix), Vertex or Foundry ID — covers every dated and provider form of that model; any other key — a gateway model alias, or a spelling Claude Code does not itself use — matches that model ID only (case-insensitive), and such an exact match wins over a built-in row. On Bedrock an application inference profile is matched by its backing model. An invalid row or multiplier is reported and skipped; the rest still apply. \"multiplier\" in (0, 10] scales every computed cost, overridden or not (0.85 = 85% of the price, 1.2 = 120%). Only honored from managed settings (server-managed, MDM / OS policy, or managed-settings.json), or — when none of those sets it — when supplied by a host application that manages the model provider; ignored in user, project, local and --settings sources."
     },
     "enableAllProjectMcpServers": {
       "type": "boolean",
@@ -343,7 +436,7 @@
     },
     "disableClaudeAiConnectors": {
       "type": "boolean",
-      "description": "When true in any settings source, claude.ai MCP cloud connectors are not auto-fetched or connected, and a claudeai-proxy server passed explicitly (e.g. via --mcp-config or the SDK mcpServers option) does not connect either. Any-source-true wins: a project can opt out, but a project-level false cannot override a user-level true."
+      "description": "When true in any settings source, claude.ai MCP cloud connectors are not auto-fetched or connected, and a claudeai-proxy server passed explicitly (e.g. via --mcp-config or the SDK mcpServers option) does not connect either. Where a managed or served source sets it, the connectors that the desktop app's Code tab hands to a session do not connect either, from the app version that shows them as turned off. Any-source-true wins: a project can opt out, but a project-level false cannot override a user-level true."
     },
     "skillOverrides": {
       "type": "object",
@@ -401,7 +494,7 @@
         },
         "additionalProperties": false
       },
-      "description": "Enterprise allowlist of the MCP servers users may use. Governs servers users add (user, project and local config, --mcp-config, agent frontmatter, plugins, claude.ai connectors); servers the organization itself delivers (managedMcpServers, and managed-mcp.json entries that use no ${VAR} expansion) are allowed without being listed; a managed-mcp.json entry that uses ${VAR} expansion is still checked against this list. If undefined, all servers are allowed. If empty array, users can use no servers of their own. Denylist takes precedence - if a server is on both lists, it is denied."
+      "description": "Enterprise allowlist of the MCP servers users may use. Governs servers users add (user, project and local config, --mcp-config, agent frontmatter, plugins, claude.ai connectors); servers the organization itself delivers (managedMcpServers, and managed-mcp.json entries with no ${VAR} in their command, args, url or header values) are allowed without being listed; a managed-mcp.json entry with ${VAR} in any of those must match this list. An entry found only in a project's .claude/settings.json or .claude/settings.local.json can admit a server the organization provides (managed-mcp.json, managedMcpServers, or a plugin that managed settings list in enabledPlugins) but can't keep one out. If undefined, all servers are allowed. If empty array, users can use no servers of their own. Denylist takes precedence - if a server is on both lists, it is denied. In the Claude desktop app (v5.1231.0 or later), a list in managed settings also governs local MCP servers added in the app (Settings > Developer, and desktop extensions). desktopMcpServersListScope (v6.28899.2 or later) sets where."
     },
     "deniedMcpServers": {
       "type": "array",
@@ -427,12 +520,12 @@
           },
           "serverUrl": {
             "type": "string",
-            "description": "URL pattern with wildcard support (e.g., \"https://*.example.com/*\") for blocked remote MCP servers"
+            "description": "URL pattern with wildcard support (e.g., \"https://*.example.com/*\") for blocked remote MCP servers. A pattern with no query also blocks the URL with any query, or with a trailing slash added or, if its path has no wildcard, removed."
           }
         },
         "additionalProperties": false
       },
-      "description": "Enterprise denylist of MCP servers that are explicitly blocked. If a server is on the denylist, it will be blocked across all scopes including enterprise. Denylist takes precedence over allowlist - if a server is on both lists, it is denied."
+      "description": "Enterprise denylist of MCP servers that are explicitly blocked. If a server is on the denylist, it will be blocked across all scopes including enterprise. An entry found only in a project's .claude/settings.json or .claude/settings.local.json does not apply to a server the organization provides (managed-mcp.json, managedMcpServers, or a plugin that managed settings list in enabledPlugins). Denylist takes precedence over allowlist - if a server is on both lists, it is denied. In the Claude desktop app (v5.1231.0 or later), a list in managed settings also blocks local MCP servers added in the app in local Code tab sessions and the Artifact pane. With desktopMcpServersListScope set to \"all\" (v6.28899.2 or later), it also blocks the servers in the app's config file (Settings > Developer > Edit config) in every tab and, from v7.37095.0, when the app sends them to an SSH host."
     },
     "hooks": {
       "type": "object",
@@ -477,7 +570,7 @@
                           "bash",
                           "powershell"
                         ],
-                        "description": "Shell interpreter. 'bash' uses your $SHELL (bash/zsh/sh); 'powershell' uses pwsh. Defaults to bash (powershell on Windows without Git Bash)."
+                        "description": "Shell interpreter. 'bash' uses Git Bash on Windows and /bin/sh, which may not be bash, elsewhere; 'powershell' uses pwsh. Defaults to bash (powershell on Windows without Git Bash)."
                       },
                       "timeout": {
                         "type": "number",
@@ -488,7 +581,7 @@
                           "continue",
                           "block"
                         ],
-                        "description": "What a failure of this hook does: it could not start (a missing script or plugin directory), timed out, exited with a code other than 0 or 2, or printed JSON that is invalid or fails validation. 'continue' (default): the failure is reported and the action goes ahead. 'block': the failure counts as exit code 2, so the action the event guards (a tool call, a permission request, a prompt) is blocked. Ignored for async hooks and on Stop, SubagentStop, TaskCompleted and TeammateIdle."
+                        "description": "What a failure of this hook does: it could not start (a missing script or plugin directory), timed out, exited with a code other than 0 or 2, or printed JSON that is invalid or fails validation. 'continue' (default): the failure is reported and the action goes ahead. 'block': the failure counts as exit code 2, so the action the event guards (a tool call, a permission request, a prompt) is blocked. Left unset, an HTTP hook whose request fails with the Bash sandbox on also blocks a tool call, a skill's inline command, a permission request, a prompt, a model switch, a settings change or an elicitation, where the session's host withdrew trust from a folder whose settings it reads and that were the only settings to allow the hook's host, turned the sandbox off or named their own HTTP proxy port, all now ignored, where other settings did not already override them. There, 'continue' blocks too if only the folder's settings allow the hook's host. Ignored for async hooks and on Stop, SubagentStop, TaskCompleted and TeammateIdle."
                       },
                       "statusMessage": {
                         "type": "string",
@@ -617,7 +710,7 @@
                           "continue",
                           "block"
                         ],
-                        "description": "What a failure of this hook does: it could not start (a missing script or plugin directory), timed out, exited with a code other than 0 or 2, or printed JSON that is invalid or fails validation. 'continue' (default): the failure is reported and the action goes ahead. 'block': the failure counts as exit code 2, so the action the event guards (a tool call, a permission request, a prompt) is blocked. Ignored for async hooks and on Stop, SubagentStop, TaskCompleted and TeammateIdle."
+                        "description": "What a failure of this hook does: it could not start (a missing script or plugin directory), timed out, exited with a code other than 0 or 2, or printed JSON that is invalid or fails validation. 'continue' (default): the failure is reported and the action goes ahead. 'block': the failure counts as exit code 2, so the action the event guards (a tool call, a permission request, a prompt) is blocked. Left unset, an HTTP hook whose request fails with the Bash sandbox on also blocks a tool call, a skill's inline command, a permission request, a prompt, a model switch, a settings change or an elicitation, where the session's host withdrew trust from a folder whose settings it reads and that were the only settings to allow the hook's host, turned the sandbox off or named their own HTTP proxy port, all now ignored, where other settings did not already override them. There, 'continue' blocks too if only the folder's settings allow the hook's host. Ignored for async hooks and on Stop, SubagentStop, TaskCompleted and TeammateIdle."
                       },
                       "headers": {
                         "type": "object",
@@ -625,7 +718,7 @@
                         "additionalProperties": {
                           "type": "string"
                         },
-                        "description": "Additional headers to include in the request. Values may reference environment variables using $VAR_NAME or ${VAR_NAME} syntax (e.g., \"Authorization\": \"Bearer $MY_TOKEN\"). Only variables listed in allowedEnvVars will be interpolated."
+                        "description": "Additional headers to include in the request. Values may reference environment variables using $VAR_NAME or ${VAR_NAME} syntax (e.g., \"Authorization\": \"Bearer $MY_TOKEN\"). Only variables listed in allowedEnvVars will be interpolated. Content-Length and Transfer-Encoding given here are ignored: Claude Code works out the request's length from its body."
                       },
                       "allowedEnvVars": {
                         "type": "array",
@@ -677,6 +770,13 @@
                       "timeout": {
                         "type": "number",
                         "description": "Timeout in seconds for this specific tool call"
+                      },
+                      "onFailure": {
+                        "enum": [
+                          "continue",
+                          "block"
+                        ],
+                        "description": "What happens when this hook's call fails: its MCP server is not connected or not signed in, the call times out or returns an error, or the tool answers with JSON that fails validation. 'continue' (default): the failure is reported and the action goes ahead. 'block': the action the event guards (a tool call, a permission request, a prompt) is blocked each time, for as long as the call fails. With 'block', the tool must answer with a hook's JSON output, with {} or with nothing: plain text, an image, or JSON that holds none of a hook output's fields, or only 'reason', also counts as a failure. That does not hold on PreCompact and WorktreeCreate, where plain text is the hook's answer, or on events whose block stops nothing. Any other value reads as 'block'. Ignored on Setup, SessionStart, Stop, SubagentStop, TaskCompleted and TeammateIdle."
                       },
                       "statusMessage": {
                         "type": "string",
@@ -750,6 +850,10 @@
       "type": "boolean",
       "description": "Disable all hooks and statusLine execution: the hooks defined in settings files and by installed plugins. Features built into Claude Code are not hooks in this sense and keep working; each has its own switch."
     },
+    "disableReplyCheck": {
+      "type": "boolean",
+      "description": "Disable the reply check in Claude Tag sessions on a self-hosted runner. The check re-prompts Claude, at most four times a turn, when a turn ends without a call to one of Claude Tag's reply tools. It is not a hook, so disableAllHooks does not affect it. Disabling it also stops two messages to Claude that Anthropic's service can request for such a session: a nudge after a long stretch of work with no visible update, and a reminder added to prompts. Claude Code's built-in reminder to give progress updates, on models that have it, is then no longer held back. Set it in managed settings; false there keeps the check on. Everywhere else it is ignored and the check stays on. Has no effect on sessions that Anthropic hosts."
+    },
     "disableAgentView": {
       "type": "boolean",
       "description": "Disable agent view (`claude agents`, `--bg`, /background, the on-demand daemon). Typically set in managed settings. Equivalent to CLAUDE_CODE_DISABLE_AGENT_VIEW=1."
@@ -764,11 +868,11 @@
     },
     "disableArtifact": {
       "type": "boolean",
-      "description": "Deprecated: use enableArtifact: false. Still honored — true disables the Artifact tool; false is ignored."
+      "description": "Deprecated: use enableArtifact: false. Still honored — true turns Artifacts off; false is ignored."
     },
     "enableArtifact": {
       "type": "boolean",
-      "description": "Turn the Artifact tool on or off. Off in any of managed, --settings, or user settings wins; project and local settings can only turn it off. Unset defaults to on once the feature is available."
+      "description": "Turn Artifacts on or off. Off in any of managed, --settings, or user settings wins; project and local settings can only turn it off. Unset defaults to on once the feature is available."
     },
     "enableWorkflows": {
       "type": "boolean",
@@ -791,6 +895,10 @@
       "type": "boolean",
       "description": "Disable inline shell execution in skills and custom slash commands from user, project, or plugin sources. Commands are replaced with a placeholder instead of being run."
     },
+    "disableWindowsBashCommandSplit": {
+      "type": "boolean",
+      "description": "Windows only. Set to true to keep every Bash command in a single argument to bash, so that endpoint security tools that match text in process command lines see it whole. Otherwise Claude Code may split a long command over several arguments, and a very long one over several bash processes, of which the last runs it. With true, a command of about 7,000 characters or more, or fewer if it is full of quotes, may reach bash cut short, and then usually fails with a syntax error. Only honored from managed settings; ignored in user, project, local and --settings sources."
+    },
     "defaultShell": {
       "enum": [
         "bash",
@@ -800,7 +908,7 @@
     },
     "bashEditDiffEnabled": {
       "type": "boolean",
-      "description": "Whether the Bash tool shows a diff of the files a Bash command changed (PostToolUse Bash hooks get the changed-file list in tool_response). Set to false to turn that off. Default: on when the Bash tool handles file edits. Only user, flag or policy settings can turn it on outside auto and bypassPermissions modes."
+      "description": "Whether the Bash tool shows a diff of the files a Bash command changed (PostToolUse Bash hooks get the changed-file list in tool_response). Set to false to turn that off. Default: off, except in auto and bypassPermissions modes when the Bash tool handles file edits or the model's configuration turns it on. Only user, flag or policy settings can turn it on in other modes."
     },
     "bashOutputMaxChars": {
       "type": "number",
@@ -823,22 +931,26 @@
       "items": {
         "type": "string"
       },
-      "description": "Allowlist of URL patterns that HTTP hooks may target. Supports * as a wildcard (e.g. \"https://hooks.example.com/*\"). When set, HTTP hooks with non-matching URLs are blocked. If undefined, all URLs are allowed. If empty array, no HTTP hooks are allowed. Arrays merge across settings sources (same semantics as allowedMcpServers)."
+      "description": "Allowlist of URL patterns that HTTP hooks may target. Supports * as a wildcard (e.g. \"https://hooks.example.com/*\"). When set, HTTP hooks with non-matching URLs are blocked. If undefined, all URLs are allowed. If empty array, no HTTP hooks are allowed. Arrays merge across settings sources (same semantics as allowedMcpServers). Where managed settings do not set this list, a list in any other settings file does not apply to hooks that managed settings define, or that come from a plugin they enable from a local folder they name."
     },
     "httpHookAllowedEnvVars": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "description": "Allowlist of environment variable names HTTP hooks may interpolate into headers. When set, each hook's effective allowedEnvVars is the intersection with this list. If undefined, no restriction is applied. Arrays merge across settings sources (same semantics as allowedMcpServers)."
+      "description": "Allowlist of environment variable names HTTP hooks may interpolate into headers. When set, each hook's effective allowedEnvVars is the intersection with this list. If undefined, no restriction is applied. Arrays merge across settings sources (same semantics as allowedMcpServers). Where managed settings do not set this list, a list in any other settings file does not apply to hooks that managed settings define, or that come from a plugin they enable from a local folder they name."
     },
     "allowManagedPermissionRulesOnly": {
       "type": "boolean",
-      "description": "When true (and set in managed settings), permission rules from user, project, local, and --settings files and allow rules from --allowedTools are ignored; only managed settings can add allow rules through settings. The allowed-tools frontmatter of skills and custom commands from user, project, and --add-dir sources, and of plugins no managed setting vouches for, is ignored too. Plugins keep theirs only on an admin-backed channel: host-delivered --plugin-dir plugins, the official marketplace registered from its unpinned anthropics source, claude.ai-synced plugins Anthropic attests, the saved login organization's claude.ai-hosted marketplaces, marketplaces whose registered source managed extraKnownMarketplaces declares or an exact or owner-pinned (owner/*) strictKnownMarketplaces entry names at the path it pins (an npm marketplace source only when the registration and the declared entry pin the same registry, and a settings marketplace source only when every nested npm plugin entry pins one on a bare package name — unpinned, the package resolves through the member's own npm config, and a non-bare spelling packs as an exotic spec the pin does not bind, so nothing an entry names is what was fetched), and npm-direct (package\\@npm) plugins whose recorded resolution a registry-pinned managed npm strictKnownMarketplaces entry names (host and path patterns and enabledPlugins ids do not vouch); managed and bundled skills keep theirs. --disallowedTools, skill disallowed-tools, and other deny and ask rules from the command line or the current session still apply."
+      "description": "When true (and set in managed settings), permission rules from user, project, local, and --settings files and allow rules from --allowedTools are ignored; only managed settings can add allow rules through settings. The allowed-tools frontmatter of skills and custom commands from user, project, and --add-dir sources, and of plugins no managed setting vouches for, is ignored too. Plugins keep theirs only on an admin-backed channel: host-delivered --plugin-dir plugins (in Claude Desktop, only while this is not set by the organization's own managed settings), the official marketplace registered from its unpinned anthropics source, claude.ai-synced plugins Anthropic attests, the saved login organization's claude.ai-hosted marketplaces, marketplaces whose registered source managed extraKnownMarketplaces declares or an exact or owner-pinned (owner/*) strictKnownMarketplaces entry names at the path it pins (an npm marketplace source only when the registration and the declared entry pin the same registry, and a settings marketplace source only when every nested npm plugin entry pins one on a bare package name — unpinned, the package resolves through the member's own npm config, and a non-bare spelling packs as an exotic spec the pin does not bind, so nothing an entry names is what was fetched) (host and path patterns and enabledPlugins ids do not vouch); managed and bundled skills keep theirs. --disallowedTools, skill disallowed-tools, and other deny and ask rules from the command line or the current session still apply."
     },
     "allowManagedMcpServersOnly": {
       "type": "boolean",
-      "description": "When true (and set in managed settings), allowedMcpServers is only read from managed settings. deniedMcpServers still merges from all sources, so users can deny servers for themselves. Users can still add their own MCP servers, but only the admin-defined allowlist applies."
+      "description": "When true (and set in managed settings), allowedMcpServers is only read from managed settings. deniedMcpServers still merges from all sources, so users can deny servers for themselves, in user settings for a server the organization provides. Users can still add their own MCP servers, but only the admin-defined allowlist applies. In the Claude desktop app (v5.1231.0 or later), this key also covers local MCP servers added in the app, wherever the managed allowlist applies to them (see desktopMcpServersListScope). Without it, a person's own user settings can add to the managed allowlist. With it, only the managed allowlist applies."
+    },
+    "desktopMcpServersListScope": {
+      "type": "string",
+      "description": "Claude desktop app only. Where your allow list and deny list apply to MCP servers added in the Claude desktop app. \"code\" (default): Your allow list also governs MCP servers added in the Claude desktop app, in local Code tab sessions and the Artifact pane. \"all\": Same as \"code\". Your allow list and deny list also govern MCP servers in the app's config file (Settings > Developer > Edit config), in every tab (including Chat and Cowork) and when the app sends them to an SSH host. \"off\": Your allow list doesn't govern MCP servers added in the Claude desktop app. Read only from managed settings. Any other value counts as `all`. Where sources are merged or mixed, `off` counts as `all`. Leave the key out, or set it only in the managed source that holds your list. `deniedMcpServers` applies in local Code tab sessions and the Artifact pane with every value. MCP servers that the app sends to SSH hosts are governed by these lists, and by `strictPluginOnlyCustomization` for MCP, only with `all`, and not by older versions of the app. The Claude Code CLI reads nothing from this key, but written alone in a higher managed source it makes that source lead, and Claude Code skips the managed sources beneath it. Write it only beside the list it scopes."
     },
     "allowAllClaudeAiMcps": {
       "type": "boolean",
@@ -868,7 +980,7 @@
           }
         }
       ],
-      "description": "When set in managed settings, blocks non-plugin customization sources for the listed surfaces. Array form locks specific surfaces (e.g. [\"skills\", \"hooks\"]); `true` locks all four; `false` is an explicit no-op. Blocked: ~/.claude/{surface}/, .claude/{surface}/ (project), settings.json hooks, .mcp.json. NOT blocked: managed (policySettings) sources, plugin-provided customizations. Composes with strictKnownMarketplaces for end-to-end admin control — plugins gated by marketplace allowlist, everything else blocked here."
+      "description": "When set in managed settings, blocks non-plugin customization sources for the listed surfaces. Array form locks specific surfaces (e.g. [\"skills\", \"hooks\"]); `true` locks all four; `false` is an explicit no-op. Blocked: ~/.claude/{surface}/, .claude/{surface}/ (project), settings.json hooks, .mcp.json. NOT blocked: managed (policySettings) sources, plugin-provided customizations. Composes with strictKnownMarketplaces for end-to-end admin control — plugins gated by marketplace allowlist, everything else blocked here. When it locks \"mcp\" (true, or an array that includes \"mcp\"), the Claude desktop app (v5.1231.0 or later) also keeps local MCP servers added in the app (Settings > Developer, and desktop extensions) out of local Code tab sessions and the Artifact pane. Connectors are not affected."
     },
     "statusLine": {
       "type": "object",
@@ -965,7 +1077,7 @@
         "command"
       ],
       "additionalProperties": false,
-      "description": "Custom per-subagent status line shown in the agent panel; receives row context as JSON on stdin"
+      "description": "Deprecated: still works, and will stop working in a future release. Custom per-subagent status line shown in the agent panel; receives row context as JSON on stdin"
     },
     "enabledPlugins": {
       "type": "object",
@@ -991,14 +1103,14 @@
           }
         ]
       },
-      "description": "Enabled plugins using plugin-id\\@marketplace-id format. Example: { \"formatter\\@anthropic-tools\": true }. Also supports extended format with version constraints. Settings precedence is user < project < local < flag < policy, so to disable a plugin that project settings enable, set it to false in .claude/settings.local.json — setting false in ~/.claude/settings.json is overridden by the project."
+      "description": "Enabled plugins using plugin-id\\@marketplace-id format. Example: { \"formatter\\@anthropic-tools\": true }. Only true turns on a marketplace plugin: a list of versions is accepted but leaves it off. Settings precedence is user < project < local < flag < policy, so to disable a plugin that project settings enable, set it to false in .claude/settings.local.json — setting false in ~/.claude/settings.json is overridden by the project."
     },
     "prependPlugins": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "description": "Managed plugins (plugin\\@marketplace ids that managed enabledPlugins sets true) whose hooks run first, outermost, in the listed order: the first id listed sees every event before any other plugin and every result after it. Managed plugins not listed here or in appendPlugins follow the listed ones; user, project and marketplace plugins come after those; then appendPlugins; then the built-in plugins. The bundled cc-plugin-sec-default\\@builtin seats itself outermost (on a machine with managed settings and for Team and Enterprise organizations) unless this list is set, in which case list it where it should sit or leave it out. Name it there as sec-default\\@builtin, the id every release reads, for as long as any machine in the organization may run a release from before its rename; a release that knows the new id reads either. Any other id that is not an enabled managed plugin is skipped; an id listed in both keys is prepended. Only honored from managed settings (or, on a machine with none, from user settings for your own plugins); ignored in project, local and --settings sources."
+      "description": "Managed plugins (plugin\\@marketplace ids that managed enabledPlugins sets true) whose hooks run first, outermost, in the listed order: the first id listed sees every event before any other plugin and every result after it. Managed plugins from a local folder or a remote marketplace managed settings name, and not listed here or in appendPlugins, follow the listed ones; user, project and marketplace plugins come after those; then appendPlugins; then the built-in plugins. The bundled cc-plugin-sec-default\\@builtin seats itself outermost (on a machine with managed settings and for Team and Enterprise organizations) unless this list is set, in which case list it where it should sit or leave it out. Name it there as sec-default\\@builtin, the id every release reads, for as long as any machine in the organization may run a release from before its rename; a release that knows the new id reads either. Any other id that is not an enabled managed plugin is skipped; an id listed in both keys is prepended. Only honored from managed settings (or, on a machine with none, from user settings for your own plugins); ignored in project, local and --settings sources."
     },
     "appendPlugins": {
       "type": "array",
@@ -1056,7 +1168,7 @@
                   },
                   "ref": {
                     "type": "string",
-                    "description": "Git branch or tag to use (e.g., \"main\", \"v1.0.0\"). Defaults to repository default branch."
+                    "description": "Git branch, tag or full commit id to use (e.g., \"main\", \"v1.0.0\"). Defaults to repository default branch. A full commit id (40 or 64 lowercase hex digits) holds the marketplace at that commit: refreshes and auto-updates do not move it. A branch or tag of the repository must hold the commit. Plugins listed with a remote source follow that source unless they name a `sha`. Reserved Anthropic marketplace names do not accept a commit id."
                   },
                   "path": {
                     "type": "string",
@@ -1092,7 +1204,7 @@
                   },
                   "ref": {
                     "type": "string",
-                    "description": "Git branch or tag to use (e.g., \"main\", \"v1.0.0\"). Defaults to repository default branch."
+                    "description": "Git branch, tag or full commit id to use (e.g., \"main\", \"v1.0.0\"). Defaults to repository default branch. A full commit id (40 or 64 lowercase hex digits) holds the marketplace at that commit: refreshes and auto-updates do not move it. A branch or tag of the repository must hold the commit. Plugins listed with a remote source follow that source unless they name a `sha`. Reserved Anthropic marketplace names do not accept a commit id."
                   },
                   "path": {
                     "type": "string",
@@ -1124,7 +1236,7 @@
                   },
                   "package": {
                     "type": "string",
-                    "description": "npm package containing marketplace.json (e.g. \"\\@acme/claude-marketplace\"). In strictKnownMarketplaces / blockedMarketplaces an entry also governs plugins installed straight from the npm marketplace (`<package>\\@npm`): an exact package name matches that package, and \"\\@acme/*\" matches every package under the scope."
+                    "description": "npm package containing marketplace.json (e.g. \"\\@acme/claude-marketplace\"). A scope wildcard such as \"\\@acme/*\" still parses in a managed list, so a list that holds one stays valid, but it matches no marketplace package."
                   },
                   "version": {
                     "type": "string",
@@ -1132,7 +1244,7 @@
                   },
                   "registry": {
                     "type": "string",
-                    "description": "Registry URL. When adding a marketplace: a one-off registry override (otherwise your npm configuration decides). In a policy entry: the origin and path prefix the package's RESOLVED tarball URL must fall under (e.g. \"https://npm.example.com/api/npm/internal/\"); under allowManagedPermissionRulesOnly, an npm marketplace keeps plugin allowed-tools only when both the entry and the registration pin this same registry."
+                    "description": "Registry URL. When adding a marketplace: a one-off registry override (otherwise your npm configuration decides). Under allowManagedPermissionRulesOnly, an npm marketplace keeps plugin allowed-tools only when both the entry and the registration pin this same registry."
                   }
                 },
                 "required": [
@@ -1212,7 +1324,7 @@
                   },
                   "pathPattern": {
                     "type": "string",
-                    "description": "Regex pattern matched against the .path field of file and directory sources. Use in strictKnownMarketplaces to allow filesystem-based marketplaces alongside hostPattern restrictions for network sources. Use \".*\" to allow all filesystem paths, or a narrower pattern (e.g., \"^/opt/approved/\") to restrict to specific directories."
+                    "description": "Regex pattern matched against the .path field of file and directory sources. Use in strictKnownMarketplaces to allow filesystem-based marketplaces alongside hostPattern restrictions for network sources. Use \".*\" to allow all filesystem paths, or a narrower pattern (e.g., \"^/opt/approved/\") to restrict to specific directories. In strictKnownMarketplaces, a path with a .. segment or a folder named ~ never matches, so use an exact entry for such a path. In blockedMarketplaces, it is also tried against the path with ~/ expanded and dot segments resolved, and a relative path as read from the launch folder and the project config root."
                   }
                 },
                 "required": [
@@ -1426,6 +1538,12 @@
                         "strict": {
                           "type": "boolean"
                         },
+                        "engines": {
+                          "type": "object",
+                          "properties": {},
+                          "additionalProperties": {},
+                          "description": "Versions of its hosts this plugin runs on. \"claude-code\" is a semver range (e.g. \">=2.1.320\"): outside it, the plugin is not installed, updated or loaded. Other keys are ignored."
+                        },
                         "headers": {
                           "type": "object",
                           "properties": {},
@@ -1486,6 +1604,17 @@
           "autoUpdate": {
             "type": "boolean",
             "description": "Whether to automatically update this marketplace and its installed plugins on startup"
+          },
+          "pluginDigests": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "Deprecated and ignored: settings that hold it still load. A plugin takes the organization tier when managed settings enable it and declare its marketplace with a remote source."
           }
         },
         "required": [
@@ -1544,7 +1673,7 @@
                   },
                   "ref": {
                     "type": "string",
-                    "description": "Git branch or tag to use (e.g., \"main\", \"v1.0.0\"). Defaults to repository default branch."
+                    "description": "Git branch, tag or full commit id to use (e.g., \"main\", \"v1.0.0\"). Defaults to repository default branch. A full commit id (40 or 64 lowercase hex digits) holds the marketplace at that commit: refreshes and auto-updates do not move it. A branch or tag of the repository must hold the commit. Plugins listed with a remote source follow that source unless they name a `sha`. Reserved Anthropic marketplace names do not accept a commit id."
                   },
                   "path": {
                     "type": "string",
@@ -1580,7 +1709,7 @@
                   },
                   "ref": {
                     "type": "string",
-                    "description": "Git branch or tag to use (e.g., \"main\", \"v1.0.0\"). Defaults to repository default branch."
+                    "description": "Git branch, tag or full commit id to use (e.g., \"main\", \"v1.0.0\"). Defaults to repository default branch. A full commit id (40 or 64 lowercase hex digits) holds the marketplace at that commit: refreshes and auto-updates do not move it. A branch or tag of the repository must hold the commit. Plugins listed with a remote source follow that source unless they name a `sha`. Reserved Anthropic marketplace names do not accept a commit id."
                   },
                   "path": {
                     "type": "string",
@@ -1612,7 +1741,7 @@
                   },
                   "package": {
                     "type": "string",
-                    "description": "npm package containing marketplace.json (e.g. \"\\@acme/claude-marketplace\"). In strictKnownMarketplaces / blockedMarketplaces an entry also governs plugins installed straight from the npm marketplace (`<package>\\@npm`): an exact package name matches that package, and \"\\@acme/*\" matches every package under the scope."
+                    "description": "npm package containing marketplace.json (e.g. \"\\@acme/claude-marketplace\"). A scope wildcard such as \"\\@acme/*\" still parses in a managed list, so a list that holds one stays valid, but it matches no marketplace package."
                   },
                   "version": {
                     "type": "string",
@@ -1620,7 +1749,7 @@
                   },
                   "registry": {
                     "type": "string",
-                    "description": "Registry URL. When adding a marketplace: a one-off registry override (otherwise your npm configuration decides). In a policy entry: the origin and path prefix the package's RESOLVED tarball URL must fall under (e.g. \"https://npm.example.com/api/npm/internal/\"); under allowManagedPermissionRulesOnly, an npm marketplace keeps plugin allowed-tools only when both the entry and the registration pin this same registry."
+                    "description": "Registry URL. When adding a marketplace: a one-off registry override (otherwise your npm configuration decides). Under allowManagedPermissionRulesOnly, an npm marketplace keeps plugin allowed-tools only when both the entry and the registration pin this same registry."
                   }
                 },
                 "required": [
@@ -1700,7 +1829,7 @@
                   },
                   "pathPattern": {
                     "type": "string",
-                    "description": "Regex pattern matched against the .path field of file and directory sources. Use in strictKnownMarketplaces to allow filesystem-based marketplaces alongside hostPattern restrictions for network sources. Use \".*\" to allow all filesystem paths, or a narrower pattern (e.g., \"^/opt/approved/\") to restrict to specific directories."
+                    "description": "Regex pattern matched against the .path field of file and directory sources. Use in strictKnownMarketplaces to allow filesystem-based marketplaces alongside hostPattern restrictions for network sources. Use \".*\" to allow all filesystem paths, or a narrower pattern (e.g., \"^/opt/approved/\") to restrict to specific directories. In strictKnownMarketplaces, a path with a .. segment or a folder named ~ never matches, so use an exact entry for such a path. In blockedMarketplaces, it is also tried against the path with ~/ expanded and dot segments resolved, and a relative path as read from the launch folder and the project config root."
                   }
                 },
                 "required": [
@@ -1914,6 +2043,12 @@
                         "strict": {
                           "type": "boolean"
                         },
+                        "engines": {
+                          "type": "object",
+                          "properties": {},
+                          "additionalProperties": {},
+                          "description": "Versions of its hosts this plugin runs on. \"claude-code\" is a semver range (e.g. \">=2.1.320\"): outside it, the plugin is not installed, updated or loaded. Other keys are ignored."
+                        },
                         "headers": {
                           "type": "object",
                           "properties": {},
@@ -1974,6 +2109,17 @@
           "autoUpdate": {
             "type": "boolean",
             "description": "Whether to automatically update this marketplace and its installed plugins on startup"
+          },
+          "pluginDigests": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "Deprecated and ignored: settings that hold it still load. A plugin takes the organization tier when managed settings enable it and declare its marketplace with a remote source."
           }
         },
         "required": [
@@ -2028,7 +2174,7 @@
               },
               "ref": {
                 "type": "string",
-                "description": "Git branch or tag to use (e.g., \"main\", \"v1.0.0\"). Defaults to repository default branch."
+                "description": "Git branch, tag or full commit id to use (e.g., \"main\", \"v1.0.0\"). Defaults to repository default branch. A full commit id (40 or 64 lowercase hex digits) holds the marketplace at that commit: refreshes and auto-updates do not move it. A branch or tag of the repository must hold the commit. Plugins listed with a remote source follow that source unless they name a `sha`. Reserved Anthropic marketplace names do not accept a commit id."
               },
               "path": {
                 "type": "string",
@@ -2064,7 +2210,7 @@
               },
               "ref": {
                 "type": "string",
-                "description": "Git branch or tag to use (e.g., \"main\", \"v1.0.0\"). Defaults to repository default branch."
+                "description": "Git branch, tag or full commit id to use (e.g., \"main\", \"v1.0.0\"). Defaults to repository default branch. A full commit id (40 or 64 lowercase hex digits) holds the marketplace at that commit: refreshes and auto-updates do not move it. A branch or tag of the repository must hold the commit. Plugins listed with a remote source follow that source unless they name a `sha`. Reserved Anthropic marketplace names do not accept a commit id."
               },
               "path": {
                 "type": "string",
@@ -2096,7 +2242,7 @@
               },
               "package": {
                 "type": "string",
-                "description": "npm package containing marketplace.json (e.g. \"\\@acme/claude-marketplace\"). In strictKnownMarketplaces / blockedMarketplaces an entry also governs plugins installed straight from the npm marketplace (`<package>\\@npm`): an exact package name matches that package, and \"\\@acme/*\" matches every package under the scope."
+                "description": "npm package containing marketplace.json (e.g. \"\\@acme/claude-marketplace\"). A scope wildcard such as \"\\@acme/*\" still parses in a managed list, so a list that holds one stays valid, but it matches no marketplace package."
               },
               "version": {
                 "type": "string",
@@ -2104,7 +2250,7 @@
               },
               "registry": {
                 "type": "string",
-                "description": "Registry URL. When adding a marketplace: a one-off registry override (otherwise your npm configuration decides). In a policy entry: the origin and path prefix the package's RESOLVED tarball URL must fall under (e.g. \"https://npm.example.com/api/npm/internal/\"); under allowManagedPermissionRulesOnly, an npm marketplace keeps plugin allowed-tools only when both the entry and the registration pin this same registry."
+                "description": "Registry URL. When adding a marketplace: a one-off registry override (otherwise your npm configuration decides). Under allowManagedPermissionRulesOnly, an npm marketplace keeps plugin allowed-tools only when both the entry and the registration pin this same registry."
               }
             },
             "required": [
@@ -2184,7 +2330,7 @@
               },
               "pathPattern": {
                 "type": "string",
-                "description": "Regex pattern matched against the .path field of file and directory sources. Use in strictKnownMarketplaces to allow filesystem-based marketplaces alongside hostPattern restrictions for network sources. Use \".*\" to allow all filesystem paths, or a narrower pattern (e.g., \"^/opt/approved/\") to restrict to specific directories."
+                "description": "Regex pattern matched against the .path field of file and directory sources. Use in strictKnownMarketplaces to allow filesystem-based marketplaces alongside hostPattern restrictions for network sources. Use \".*\" to allow all filesystem paths, or a narrower pattern (e.g., \"^/opt/approved/\") to restrict to specific directories. In strictKnownMarketplaces, a path with a .. segment or a folder named ~ never matches, so use an exact entry for such a path. In blockedMarketplaces, it is also tried against the path with ~/ expanded and dot segments resolved, and a relative path as read from the launch folder and the project config root."
               }
             },
             "required": [
@@ -2397,6 +2543,12 @@
                     },
                     "strict": {
                       "type": "boolean"
+                    },
+                    "engines": {
+                      "type": "object",
+                      "properties": {},
+                      "additionalProperties": {},
+                      "description": "Versions of its hosts this plugin runs on. \"claude-code\" is a semver range (e.g. \">=2.1.320\"): outside it, the plugin is not installed, updated or loaded. Other keys are ignored."
                     },
                     "headers": {
                       "type": "object",
@@ -2497,7 +2649,7 @@
               },
               "ref": {
                 "type": "string",
-                "description": "Git branch or tag to use (e.g., \"main\", \"v1.0.0\"). Defaults to repository default branch."
+                "description": "Git branch, tag or full commit id to use (e.g., \"main\", \"v1.0.0\"). Defaults to repository default branch. A full commit id (40 or 64 lowercase hex digits) holds the marketplace at that commit: refreshes and auto-updates do not move it. A branch or tag of the repository must hold the commit. Plugins listed with a remote source follow that source unless they name a `sha`. Reserved Anthropic marketplace names do not accept a commit id."
               },
               "path": {
                 "type": "string",
@@ -2533,7 +2685,7 @@
               },
               "ref": {
                 "type": "string",
-                "description": "Git branch or tag to use (e.g., \"main\", \"v1.0.0\"). Defaults to repository default branch."
+                "description": "Git branch, tag or full commit id to use (e.g., \"main\", \"v1.0.0\"). Defaults to repository default branch. A full commit id (40 or 64 lowercase hex digits) holds the marketplace at that commit: refreshes and auto-updates do not move it. A branch or tag of the repository must hold the commit. Plugins listed with a remote source follow that source unless they name a `sha`. Reserved Anthropic marketplace names do not accept a commit id."
               },
               "path": {
                 "type": "string",
@@ -2565,7 +2717,7 @@
               },
               "package": {
                 "type": "string",
-                "description": "npm package containing marketplace.json (e.g. \"\\@acme/claude-marketplace\"). In strictKnownMarketplaces / blockedMarketplaces an entry also governs plugins installed straight from the npm marketplace (`<package>\\@npm`): an exact package name matches that package, and \"\\@acme/*\" matches every package under the scope."
+                "description": "npm package containing marketplace.json (e.g. \"\\@acme/claude-marketplace\"). A scope wildcard such as \"\\@acme/*\" still parses in a managed list, so a list that holds one stays valid, but it matches no marketplace package."
               },
               "version": {
                 "type": "string",
@@ -2573,7 +2725,7 @@
               },
               "registry": {
                 "type": "string",
-                "description": "Registry URL. When adding a marketplace: a one-off registry override (otherwise your npm configuration decides). In a policy entry: the origin and path prefix the package's RESOLVED tarball URL must fall under (e.g. \"https://npm.example.com/api/npm/internal/\"); under allowManagedPermissionRulesOnly, an npm marketplace keeps plugin allowed-tools only when both the entry and the registration pin this same registry."
+                "description": "Registry URL. When adding a marketplace: a one-off registry override (otherwise your npm configuration decides). Under allowManagedPermissionRulesOnly, an npm marketplace keeps plugin allowed-tools only when both the entry and the registration pin this same registry."
               }
             },
             "required": [
@@ -2653,7 +2805,7 @@
               },
               "pathPattern": {
                 "type": "string",
-                "description": "Regex pattern matched against the .path field of file and directory sources. Use in strictKnownMarketplaces to allow filesystem-based marketplaces alongside hostPattern restrictions for network sources. Use \".*\" to allow all filesystem paths, or a narrower pattern (e.g., \"^/opt/approved/\") to restrict to specific directories."
+                "description": "Regex pattern matched against the .path field of file and directory sources. Use in strictKnownMarketplaces to allow filesystem-based marketplaces alongside hostPattern restrictions for network sources. Use \".*\" to allow all filesystem paths, or a narrower pattern (e.g., \"^/opt/approved/\") to restrict to specific directories. In strictKnownMarketplaces, a path with a .. segment or a folder named ~ never matches, so use an exact entry for such a path. In blockedMarketplaces, it is also tried against the path with ~/ expanded and dot segments resolved, and a relative path as read from the launch folder and the project config root."
               }
             },
             "required": [
@@ -2866,6 +3018,12 @@
                     },
                     "strict": {
                       "type": "boolean"
+                    },
+                    "engines": {
+                      "type": "object",
+                      "properties": {},
+                      "additionalProperties": {},
+                      "description": "Versions of its hosts this plugin runs on. \"claude-code\" is a semver range (e.g. \">=2.1.320\"): outside it, the plugin is not installed, updated or loaded. Other keys are ignored."
                     },
                     "headers": {
                       "type": "object",
@@ -2966,7 +3124,7 @@
               },
               "ref": {
                 "type": "string",
-                "description": "Git branch or tag to use (e.g., \"main\", \"v1.0.0\"). Defaults to repository default branch."
+                "description": "Git branch, tag or full commit id to use (e.g., \"main\", \"v1.0.0\"). Defaults to repository default branch. A full commit id (40 or 64 lowercase hex digits) holds the marketplace at that commit: refreshes and auto-updates do not move it. A branch or tag of the repository must hold the commit. Plugins listed with a remote source follow that source unless they name a `sha`. Reserved Anthropic marketplace names do not accept a commit id."
               },
               "path": {
                 "type": "string",
@@ -3002,7 +3160,7 @@
               },
               "ref": {
                 "type": "string",
-                "description": "Git branch or tag to use (e.g., \"main\", \"v1.0.0\"). Defaults to repository default branch."
+                "description": "Git branch, tag or full commit id to use (e.g., \"main\", \"v1.0.0\"). Defaults to repository default branch. A full commit id (40 or 64 lowercase hex digits) holds the marketplace at that commit: refreshes and auto-updates do not move it. A branch or tag of the repository must hold the commit. Plugins listed with a remote source follow that source unless they name a `sha`. Reserved Anthropic marketplace names do not accept a commit id."
               },
               "path": {
                 "type": "string",
@@ -3034,7 +3192,7 @@
               },
               "package": {
                 "type": "string",
-                "description": "npm package containing marketplace.json (e.g. \"\\@acme/claude-marketplace\"). In strictKnownMarketplaces / blockedMarketplaces an entry also governs plugins installed straight from the npm marketplace (`<package>\\@npm`): an exact package name matches that package, and \"\\@acme/*\" matches every package under the scope."
+                "description": "npm package containing marketplace.json (e.g. \"\\@acme/claude-marketplace\"). A scope wildcard such as \"\\@acme/*\" still parses in a managed list, so a list that holds one stays valid, but it matches no marketplace package."
               },
               "version": {
                 "type": "string",
@@ -3042,7 +3200,7 @@
               },
               "registry": {
                 "type": "string",
-                "description": "Registry URL. When adding a marketplace: a one-off registry override (otherwise your npm configuration decides). In a policy entry: the origin and path prefix the package's RESOLVED tarball URL must fall under (e.g. \"https://npm.example.com/api/npm/internal/\"); under allowManagedPermissionRulesOnly, an npm marketplace keeps plugin allowed-tools only when both the entry and the registration pin this same registry."
+                "description": "Registry URL. When adding a marketplace: a one-off registry override (otherwise your npm configuration decides). Under allowManagedPermissionRulesOnly, an npm marketplace keeps plugin allowed-tools only when both the entry and the registration pin this same registry."
               }
             },
             "required": [
@@ -3122,7 +3280,7 @@
               },
               "pathPattern": {
                 "type": "string",
-                "description": "Regex pattern matched against the .path field of file and directory sources. Use in strictKnownMarketplaces to allow filesystem-based marketplaces alongside hostPattern restrictions for network sources. Use \".*\" to allow all filesystem paths, or a narrower pattern (e.g., \"^/opt/approved/\") to restrict to specific directories."
+                "description": "Regex pattern matched against the .path field of file and directory sources. Use in strictKnownMarketplaces to allow filesystem-based marketplaces alongside hostPattern restrictions for network sources. Use \".*\" to allow all filesystem paths, or a narrower pattern (e.g., \"^/opt/approved/\") to restrict to specific directories. In strictKnownMarketplaces, a path with a .. segment or a folder named ~ never matches, so use an exact entry for such a path. In blockedMarketplaces, it is also tried against the path with ~/ expanded and dot segments resolved, and a relative path as read from the launch folder and the project config root."
               }
             },
             "required": [
@@ -3336,6 +3494,12 @@
                     "strict": {
                       "type": "boolean"
                     },
+                    "engines": {
+                      "type": "object",
+                      "properties": {},
+                      "additionalProperties": {},
+                      "description": "Versions of its hosts this plugin runs on. \"claude-code\" is a semver range (e.g. \">=2.1.320\"): outside it, the plugin is not installed, updated or loaded. Other keys are ignored."
+                    },
                     "headers": {
                       "type": "object",
                       "properties": {},
@@ -3388,7 +3552,7 @@
           }
         ]
       },
-      "description": "Enterprise blocklist of marketplace sources. When set in managed settings, these sources are blocked from being added as marketplaces. Entries match exactly, except that a github entry may use the owner-wildcard form {\"source\":\"github\",\"repo\":\"owner/*\"} to block every repository under that owner. The check happens BEFORE downloading, so blocked sources never touch the filesystem."
+      "description": "Enterprise blocklist of marketplace sources. When set in managed settings, these sources are blocked from being added as marketplaces. Entries match exactly, with these exceptions. A file or directory entry with a full or ~/ path also matches the same path written with ~/, a trailing slash, dot segments or another letter case, and it ignores trailing dots and spaces in a folder name, some invisible characters and a few other spellings. So on Linux it can block a different folder whose name differs only in those ways. It also matches a relative source that resolves to that path from the launch folder or the project config root. It doesn't follow links, and a relative entry isn't resolved against a folder, though it still ignores those name differences. While any file, directory or path pattern entry is set, a marketplace whose recorded path, after ~/ is expanded, has a folder named exactly ~ is blocked too, even if no entry names it. Older versions could store a ~/ path as a folder named ~ inside the project. To use a marketplace under a real folder named ~, move it. A github entry may use the owner-wildcard form {\"source\":\"github\",\"repo\":\"owner/*\"} to block every repository under that owner. An entry naming a branch or tag in `ref` also blocks every full commit id in that repository. The check happens BEFORE downloading, so blocked sources never touch the filesystem."
     },
     "disableCommandPluginSources": {
       "type": "boolean",
@@ -3403,7 +3567,15 @@
       "items": {
         "type": "string"
       },
-      "description": "Marketplace names whose plugins may surface as contextual install suggestions (relevance-based tips). No marketplace-declared suggestions surface without this allowlist; the built-in first-party frontend-design tip is unaffected. Only honored when set in managed settings (policy scope); the key is ignored in user, project, and local settings. A name only takes effect when the marketplace is registered on the machine AND its registered source is also declared in managed settings, either as the extraKnownMarketplaces entry for that name or as an entry of strictKnownMarketplaces. A marketplace registered from a different source under an allowlisted name is ignored. The official marketplace is exempt from the source requirement: allowlisting its name alone suffices, since that name can only register from the official Anthropic source."
+      "description": "Marketplace names whose plugins may surface as contextual install suggestions (relevance-based tips). No marketplace-declared suggestions surface without this allowlist; the built-in tips for Anthropic's own plugins are unaffected. Only honored when set in managed settings (policy scope); the key is ignored in user, project, and local settings. A name only takes effect when the marketplace is registered on the machine AND its registered source is also declared in managed settings, either as the extraKnownMarketplaces entry for that name or as an entry of strictKnownMarketplaces. A marketplace registered from a different source under an allowlisted name is ignored. The official marketplace is exempt from the source requirement: allowlisting its name alone suffices, since that name can only register from the official Anthropic source."
+    },
+    "pluginRedirects": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "Moves users from one plugin id to another: { \"<plugin>\\@<old-marketplace>\": \"<plugin>\\@<new-marketplace>\" }. A user who has the old id enabled (or turned off) is treated as having done so to the new one: the enabledPlugins entry and plugin options in the user's own settings files move to the new id once it is on this machine (a repository's files are left alone), the old copy is no longer loaded, and, where the user's own or managed settings enabled the old id, the new id is fetched and the move made at the next session start, by the next full plugin load (/reload-plugins), or, in a running session whose old copy no longer loads, by that session's next plugin reload; until then the old id keeps loading where its marketplace is still allowed and still lists it (a full load whose fetch of the new id fails loads neither id that time, every start under CLAUDE_CODE_SYNC_PLUGIN_INSTALL too while it keeps failing; one where only a repository's settings turn the old id on keeps the old id until the user installs the new one, unless the new marketplace is a folder on this machine that holds it). The new marketplace must be registered from the source managed settings declare under that name in extraKnownMarketplaces (or be an official Anthropic marketplace), be allowed by strictKnownMarketplaces and blockedMarketplaces when those are set, and list the plugin; until then the entry is left as it is. Where both ids are set, the one set at the higher scope decides, so a user's false on the new id does not undo a managed true on the old one (a managed false on the old id stays there, as a block). Set the new id in managed enabledPlugins too. Until then, in a session where only managed plugins' hooks may run (allowManagedHooksOnly, --safe-mode, --bare, a disableAllHooks set outside managed settings, or a host that runs hooks elsewhere), a plugin that managed enabledPlugins enables keeps its old id, loading and updating from its old marketplace as before with its hooks running, while its old copy is on this machine and that marketplace is one managed settings declare, allow and that still lists it. Other plugins redirected out of that marketplace whose old copies are on this machine stay with it, and where a user also enabled the new id both ids load and what its hooks save meanwhile stays under the old id. If any of these is not so, the plugin is moved and its hooks do not run in such a session, since they count as the user's own. Blocking the old marketplace makes it move. Without the new id in managed enabledPlugins the plugin also would not stay on once the redirect is removed. Managed pluginConfigs are not rewritten: an entry under the old id also applies to the new id only while a settings file still names the old id, so set them for the new id too. An id listed in managed prependPlugins or appendPlugins is not redirected: to move such a plugin, put the new id in place of the old one in those keys and in enabledPlugins. Write the final id: an entry whose target is itself redirected is ignored. Redirect a plugin together with its dependencies and the plugins that depend on it; the new marketplace must list each dependency under the name the plugin declares. A plugin left depending on the old id does not load (a dependency error). Secrets and the plugin's data folder stay under the old id; what the plugin's hooks saved with $.store is copied to the new id the first time a load serves the new id, unless the new id already has saved data. Only honored from managed settings (server-managed, MDM / OS policy, or managed-settings.json); ignored in user, project and local settings and in a settings document a launching application passes with --managed-settings."
     },
     "forceLoginMethod": {
       "enum": [
@@ -3411,7 +3583,7 @@
         "console",
         "gateway"
       ],
-      "description": "Force a specific login method: \"claudeai\" for Claude Pro/Max, \"console\" for Console billing, \"gateway\" for the Cloud gateway OIDC device flow"
+      "description": "Force a specific login method: \"claudeai\" for a Claude subscription (individual, Team, or Enterprise plans), \"console\" for Console billing, \"gateway\" for the Cloud gateway OIDC device flow"
     },
     "forceLoginGatewayUrl": {
       "type": "string",
@@ -3423,6 +3595,12 @@
         "type": "string"
       },
       "description": "IPv4 CIDR blocks (at most 4, each /8 to /32, not overlapping) your Cloud gateway sits in: the public block your organization numbers its internal network from, which lets /login reach a gateway there. A block must lie entirely outside private space, where /login accepts a gateway without this key. /login accepts a gateway inside a listed block over a direct connection only, and only when this machine's own address on that connection is inside the same block, so /login must happen from a machine whose own address is inside the block (not through a proxy, VPN pool, container or NAT segment outside it). A bar against copied settings files, not proof of location. Honored only from admin-controlled managed settings (MDM / managed-settings.json / policy helper); ignored in user, project, and remote-delivered settings."
+    },
+    "inferenceIdpOidc": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": {},
+      "description": "The identity provider that people sign in to, with /login or claude auth login, for the gateway that ANTHROPIC_BASE_URL names in the same managed settings' env. The provider's token is then the only credential that Claude Code sends there, in place of an API key, auth token, apiKeyHelper or claude.ai login. Takes the value of Claude Desktop's inferenceIdpOidc: an object with clientId, and issuer (or authorizationUrl and tokenUrl), and optional scopes, bearerTokenType (\"id_token\", the default, or \"access_token\"), appendOfflineAccess, resource, redirectHost and redirectPort. The provider must allow http://127.0.0.1:<port>/gateway-sign-in/callback, which is not Claude Desktop's address. The port changes at each sign-in unless redirectPort sets it. Honored only from MDM or managed-settings.json; ignored in user, project and remote-delivered settings, and in a policy helper's output."
     },
     "parentSettingsBehavior": {
       "enum": [
@@ -3436,7 +3614,7 @@
         "first-wins",
         "merge"
       ],
-      "description": "Controls how the managed settings sources compose. \"first-wins\" (default): the highest-priority source present (server-managed > MDM (managed plist / HKLM) > managed-settings.json) is the managed tier alone. \"merge\": every present source deep-merges with fixed precedence server-managed > MDM > managed-settings.json — scalars take the highest source's value (a restrictive boolean or enum — the allowManaged*Only locks, the disable* switches, the sandbox lock family — takes the strictest value any source sets) and arrays union, except fallbackModel, the restriction allowlists allowedMcpServers, allowedProviders, availableModels, strictKnownMarketplaces and allowedChannelPlugins, and sandbox.credentials.awsPairs and sandbox.ripgrep (the highest source that sets one owns it whole), modelOverrides (the whole map of the highest source that sets it, dropped when that source sits below the one that sets availableModels), managedMcpServers (server names union; a name set by two sources takes the higher source's whole entry), and the keys taken from the highest source only: the auth pins forceLoginOrgUUID, forceLoginMethod, forceLoginGatewayUrl and gatewayInternalNetworks, the credential helpers apiKeyHelper, awsAuthRefresh, awsCredentialExport, gcpAuthRefresh, otelHeadersHelper and proxyAuthHelper, modelPicker, permissions.defaultMode, parentSettingsBehavior and the policyHelper configuration (env keeps its own per-key union). In both modes, a forceLoginOrgUUID, or a forceLoginMethod of claudeai or console, that this machine's own MDM policy or managed settings file sets applies ahead of server-managed settings. Honored only from the highest-priority source present; enable it only when every lower source is admin-controlled, since lower sources then contribute entries such as permissions.allow. HKCU and --managed-settings never take part in the merge."
+      "description": "Controls how the managed settings sources compose. \"first-wins\" (default): the highest-priority source present (server-managed > MDM (managed plist / HKLM) > managed-settings.json) is the managed tier alone. \"merge\": every present source deep-merges with fixed precedence server-managed > MDM > managed-settings.json — scalars take the highest source's value (a restrictive boolean or enum — the allowManaged*Only locks, the disable* switches, the sandbox lock family — takes the strictest value any source sets) and arrays union, except fallbackModel, the restriction allowlists allowedMcpServers, allowedProviders, availableModels, strictKnownMarketplaces and allowedChannelPlugins, and sandbox.credentials.awsPairs and sandbox.ripgrep (the highest source that sets one owns it whole), modelOverrides (the whole map of the highest source that sets it, dropped when that source sits below the one that sets availableModels), managedMcpServers (server names union; a name set by two sources takes the higher source's whole entry), and the keys taken from the highest source only: the auth pins forceLoginOrgUUID, forceLoginMethod, forceLoginGatewayUrl, gatewayInternalNetworks and inferenceIdpOidc, allowNestedModelAccessUnderForceLogin, the credential helpers apiKeyHelper, awsAuthRefresh, awsCredentialExport, gcpAuthRefresh, otelHeadersHelper and proxyAuthHelper, modelPicker, permissions.defaultMode, parentSettingsBehavior and the policyHelper configuration (env keeps its own per-key union). In both modes, a forceLoginOrgUUID, or a forceLoginMethod of claudeai or console, that this machine's own MDM policy or managed settings file sets applies ahead of server-managed settings. Honored only from the highest-priority source present; enable it only when every lower source is admin-controlled, since lower sources then contribute entries such as permissions.allow. HKCU and --managed-settings never take part in the merge."
     },
     "forceLoginOrgUUID": {
       "anyOf": [
@@ -3452,6 +3630,10 @@
       ],
       "description": "Organization UUID to require for OAuth login. Accepts a single UUID string or an array of UUIDs (any one is permitted). When set in managed settings, login fails if the authenticated account does not belong to a listed organization."
     },
+    "allowNestedModelAccessUnderForceLogin": {
+      "type": "boolean",
+      "description": "Self-hosted runner hosts only. Set to true to let a Claude Code started by a runner session's command use the runner's model access (--nested-model-access) when this machine's managed settings set forceLoginOrgUUID or forceLoginMethod. It asks the runner which organization the session owner's sign-in belongs to, and stops if the pin does not permit it or the runner does not answer. Without this key it is left signed out. Any program on the machine can pretend to be the runner, so with this key the pin is not a security boundary: set it on runner hosts only, never in a profile that reaches people's own computers. Honored only from this machine's own administrator sources (MDM, the managed settings file, or a policy helper that they name); ignored in server-managed, user, project, local and --settings sources."
+    },
     "allowedProviders": {
       "type": "array",
       "items": {
@@ -3466,7 +3648,7 @@
           "mantle"
         ]
       },
-      "description": "Managed settings only (managed-settings.json, MDM, or server-managed). The API providers Claude Code may use on this machine: \"anthropic\" (the Anthropic API on Anthropic's own host, via a claude.ai or Console sign-in or an API key; pair it with forceLoginMethod / forceLoginOrgUUID to require a sign-in), \"bedrock\", \"vertex\", \"foundry\", \"anthropicAws\", \"mantle\" (each meaning that provider's own service: its regional, FIPS, private-endpoint and sovereign-cloud hosts), \"customEndpoint\" (the Anthropic API or a cloud provider's API sent to some other host — ANTHROPIC_BASE_URL, that provider's ANTHROPIC_*_BASE_URL, a Foundry resource name that is not a bare name, or for Bedrock the AWS SDK's AWS_ENDPOINT_URL[_BEDROCK[_RUNTIME]] — such as an LLM gateway; admitted only for the value pinned in the \"env\" block of the same managed source), or \"gateway\" (the Cloud gateway sign-in). A session on a provider that is not listed is refused at startup, at login, and when it next contacts the API, with a message naming what selected the provider and the entry that would allow it. Under a list, where first-party traffic goes (ANTHROPIC_BASE_URL, a gateway sign-in) is honored only when the same managed source pins it in \"env\" (or forceLoginGatewayUrl), and a claude ssh tunnel into the machine is refused. A cloud provider's credential and tenancy variables, and the network path and TLS trust (HTTPS_PROXY, NODE_EXTRA_CA_CERTS, CLAUDE_CODE_CERT_STORE), are not judged by this list; set those for the fleet in the managed \"env\" block, whose values replace the user's. To route Bedrock through a gateway for a fleet, pin ANTHROPIC_BEDROCK_BASE_URL there (it is what the clients use, ahead of an endpoint_url in ~/.aws/config, which this list does not judge); the AWS SDK's AWS_ENDPOINT_URL* pins only sanction where the SDK's own clients go and never stand in for the \"bedrock\" entry. Unset allows every provider; an empty array allows none. Only a list in managed-settings.json or MDM is enforcement on the machine: it cannot be widened or hidden by server-managed settings and reaches every session. A list set only in the admin console reaches only sessions that fetch your server-managed settings — not a session on a cloud provider, another organization or a non-Anthropic ANTHROPIC_BASE_URL, one authenticating only with apiKeyHelper or ANTHROPIC_AUTH_TOKEN, a Pro/Max login, --bare without an API key, or a first launch before the fetch lands — all conditions the user controls. Versions that predate this setting ignore it; pair it with a minimum-version policy on a mixed fleet. 'claude auth status' reports the Anthropic API as apiProvider \"firstParty\"."
+      "description": "Managed settings only (managed-settings.json, MDM, or server-managed). The API providers Claude Code may use on this machine: \"anthropic\" (the Anthropic API on Anthropic's own host, via a claude.ai or Console sign-in or an API key; pair it with forceLoginMethod / forceLoginOrgUUID to require a sign-in), \"bedrock\", \"vertex\", \"foundry\", \"anthropicAws\", \"mantle\" (each meaning that provider's own service: its regional, FIPS, private-endpoint and sovereign-cloud hosts), \"customEndpoint\" (the Anthropic API or a cloud provider's API sent to some other host — ANTHROPIC_BASE_URL, that provider's ANTHROPIC_*_BASE_URL, a Foundry resource name that is not a bare name, or for Bedrock the AWS SDK's AWS_ENDPOINT_URL[_BEDROCK[_RUNTIME]] — such as an LLM gateway; admitted only for the value pinned in the \"env\" block of the same managed source), or \"gateway\" (the Cloud gateway sign-in). A session on a provider that is not listed is refused at startup, at login, and when it next contacts the API, with a message naming what selected the provider and the entry that would allow it. Under a list, where first-party traffic goes (ANTHROPIC_BASE_URL, a gateway sign-in) is honored only when the same managed source pins it in \"env\" (or forceLoginGatewayUrl), and a claude ssh tunnel into the machine is refused. A cloud provider's credential and tenancy variables, and the network path and TLS trust (HTTPS_PROXY, NODE_EXTRA_CA_CERTS, CLAUDE_CODE_CERT_STORE), are not judged by this list; set those for the fleet in the managed \"env\" block, whose values replace the user's. To route Bedrock through a gateway for a fleet, pin ANTHROPIC_BEDROCK_BASE_URL there (it is what the clients use, ahead of an endpoint_url in ~/.aws/config, which this list does not judge); the AWS SDK's AWS_ENDPOINT_URL* pins only sanction where the SDK's own clients go and never stand in for the \"bedrock\" entry. Unset allows every provider; an empty array allows none. Only a list in managed-settings.json or MDM is enforcement on the machine: it cannot be widened or hidden by server-managed settings and reaches every session. A list set only in the admin console reaches only sessions that fetch your server-managed settings — not a session on a cloud provider, another organization or a non-Anthropic ANTHROPIC_BASE_URL, one authenticating only with apiKeyHelper or ANTHROPIC_AUTH_TOKEN, a Pro/Max/Ultra login, --bare without an API key, or a first launch before the fetch lands — all conditions the user controls. Versions that predate this setting ignore it; pair it with a minimum-version policy on a mixed fleet. 'claude auth status' reports the Anthropic API as apiProvider \"firstParty\"."
     },
     "forceRemoteSettingsRefresh": {
       "type": "boolean",
@@ -3501,14 +3683,15 @@
       "properties": {
         "enabled": {
           "type": "boolean",
-          "description": "Run Bash commands inside the sandbox. Default: false. When managed settings or a --settings file set allowUnsandboxedCommands: false, or managed settings set network.allowManagedDomainsOnly: true, and managed, --settings or user settings set true, false from project settings (.claude/settings.json and .claude/settings.local.json) is ignored (true there still applies)."
+          "description": "Run Bash commands inside the sandbox. Default: false. When managed settings or a --settings file set allowUnsandboxedCommands: false, or managed settings set network.allowManagedDomainsOnly: true, and managed, --settings or user settings set true, false from project settings (.claude/settings.json and .claude/settings.local.json) is ignored (true there still applies). In a non-interactive session whose host does not trust the folder, project settings cannot turn it off or loosen any other sandbox setting, and a sandbox that only they turn on lets no command skip a prompt."
         },
         "failIfUnavailable": {
           "type": "boolean",
-          "description": "Exit with an error at startup if sandbox.enabled is true but the sandbox cannot start (missing dependencies or unsupported platform). When false (default), a warning is shown and commands run unsandboxed. Intended for managed-settings deployments that require sandboxing as a hard gate. When managed settings or a --settings file set allowUnsandboxedCommands: false, or managed settings set network.allowManagedDomainsOnly: true, and managed, --settings or user settings set true, false from project settings (.claude/settings.json and .claude/settings.local.json) is ignored (true there still applies)."
+          "description": "Exit with an error at startup if sandbox.enabled is true but the sandbox cannot start (missing dependencies or unsupported platform). When false (default), a warning is shown and commands run unsandboxed. Intended for managed-settings deployments that require sandboxing as a hard gate. A Claude Code on the web, scheduled-task or Cowork cloud session (Anthropic's cloud container, which has no command sandbox) starts anyway with a warning: the container isolates it, and the sandbox.filesystem and sandbox.network rules in settings are not enforced there. When managed settings or a --settings file set allowUnsandboxedCommands: false, or managed settings set network.allowManagedDomainsOnly: true, and managed, --settings or user settings set true, false from project settings (.claude/settings.json and .claude/settings.local.json) is ignored (true there still applies)."
         },
         "autoAllowBashIfSandboxed": {
-          "type": "boolean"
+          "type": "boolean",
+          "description": "macOS and Linux/WSL only: approve a Bash command that will run inside the sandbox without a permission prompt, unless a deny rule, a command-specific ask rule or a safety check stops it. Default: false, so sandboxed commands go through the same permission flow as any other command. Approves nothing in auto mode, and has no effect on native Windows."
         },
         "allowUnsandboxedCommands": {
           "type": "boolean",
@@ -3517,6 +3700,13 @@
         "network": {
           "type": "object",
           "properties": {
+            "covers": {
+              "enum": [
+                "commands",
+                "everything"
+              ],
+              "description": "macOS only. \"everything\" turns the sandbox on unless enabled is false. It holds sandboxed commands, WebFetch, Claude in Chrome, language servers and plugin programs to network.allowedDomains. Hook commands, MCP servers and sign-in helpers are not held. Unless managed settings set this key, the hooks modules of managed plugins are not held either. Where they do set it, only managed deny and ask rules stop the requests of those modules to a host that managed settings allow. Anything else is refused at once, and you are asked on a prompt that does not block. A yes has Claude try again. A WebFetch allow rule with a wildcard in its last two labels, such as domain:* or domain:*.com, adds no host, except a managed one under allowManagedDomainsOnly. Computer use is off. Cloud sessions are held only on a self-hosted runner, and Claude Desktop's own tools may not be held. A program has to use the proxy in HTTPS_PROXY (Node 22.21 or later, or 24.5 or later). Takes effect at the next start. A value in project settings (.claude/settings.json and .claude/settings.local.json) counts only on macOS where those files set enabled to true and network.covers to everything, from the next start in a trusted folder whose hooks may run, and not where managed, --settings or user settings set up or lock the sandbox. Default: \"commands\""
+            },
             "allowedDomains": {
               "type": "array",
               "items": {
@@ -3531,9 +3721,416 @@
               },
               "description": "Domains that are always blocked, even if matched by allowedDomains. Supports the same wildcard syntax as allowedDomains. Merged from all settings sources regardless of allowManagedDomainsOnly."
             },
+            "allow": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "domain": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "array",
+                            "prefixItems": [
+                              {
+                                "type": "string"
+                              }
+                            ],
+                            "minItems": 1,
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        ],
+                        "description": "One domain or several, each written as in allowedDomains."
+                      },
+                      "access": {
+                        "const": "read",
+                        "description": "Allows reads alone. Default: reads and writes."
+                      },
+                      "path": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "array",
+                            "prefixItems": [
+                              {
+                                "type": "string"
+                              }
+                            ],
+                            "minItems": 1,
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        ],
+                        "description": "Which requests, such as \"/api/**\". It covers what is under it, but a glob in allow or unless matches exactly. It is compared decoded, in any letter case and without the query. Default: every path."
+                      },
+                      "when": {
+                        "type": "string",
+                        "description": "A condition in a subset of CEL over request_method, request_host, request_port, request_path, request_query and request_headers, such as request_path.matches('^/v[0-9]+/'). One that fails to run refuses the request."
+                      }
+                    },
+                    "required": [
+                      "domain"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "description": "What sandboxed commands may reach without a prompt: whole domains and parts of one. Other requests to a domain that only narrower entries name are asked about, even if allowedDomains has it. It opens nothing on this computer. macOS only: on Linux and Windows only a deny of a whole domain counts, so use allowedDomains there. Each entry is a domain, or an object with a domain and what it covers there. A read is a GET or HEAD request with no body, and anything else is a write. A deny beats an ask, and an ask beats an allow, in any order and from any settings. A rule on some requests needs network.tlsTerminate from the start of the session: without it, or where tlsTerminate.excludeDomains covers the domain, the whole domain is refused. If it is set mid-session, an ask rule may prompt for the whole domain until a restart. A connection to such a domain that can't be read, such as SSH, is asked about, or refused where a deny rule names the domain. For git, see network.trustGitOverSsh. A value in project settings (.claude/settings.json and .claude/settings.local.json) counts only on macOS where those files set enabled to true and network.covers to everything, from the next start in a trusted folder whose hooks may run, and not where managed, --settings or user settings set up or lock the sandbox. With network.allowManagedDomainsOnly, only managed settings supply it."
+            },
+            "ask": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "domain": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "array",
+                            "prefixItems": [
+                              {
+                                "type": "string"
+                              }
+                            ],
+                            "minItems": 1,
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        ],
+                        "description": "One domain or several, each written as in allowedDomains. A * can stand anywhere."
+                      },
+                      "access": {
+                        "const": "write",
+                        "description": "Leaves reads alone. Default: reads and writes."
+                      },
+                      "path": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "array",
+                            "prefixItems": [
+                              {
+                                "type": "string"
+                              }
+                            ],
+                            "minItems": 1,
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        ],
+                        "description": "Which requests, such as \"/api/**\". It covers what is under it, but a glob in allow or unless matches exactly. It is compared decoded, in any letter case and without the query. Default: every path."
+                      },
+                      "when": {
+                        "type": "string",
+                        "description": "A condition in a subset of CEL over request_method, request_host, request_port, request_path, request_query and request_headers, such as request_path.matches('^/v[0-9]+/'). One that fails to run refuses the request."
+                      },
+                      "unless": {
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "domain": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "array",
+                                      "prefixItems": [
+                                        {
+                                          "type": "string"
+                                        }
+                                      ],
+                                      "minItems": 1,
+                                      "items": {
+                                        "type": "string"
+                                      }
+                                    }
+                                  ]
+                                },
+                                "path": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "array",
+                                      "prefixItems": [
+                                        {
+                                          "type": "string"
+                                        }
+                                      ],
+                                      "minItems": 1,
+                                      "items": {
+                                        "type": "string"
+                                      }
+                                    }
+                                  ],
+                                  "description": "Which requests, such as \"/api/**\". It covers what is under it, but a glob in allow or unless matches exactly. It is compared decoded, in any letter case and without the query. Default: every path."
+                                },
+                                "when": {
+                                  "type": "string",
+                                  "description": "A condition in a subset of CEL over request_method, request_host, request_port, request_path, request_query and request_headers, such as request_path.matches('^/v[0-9]+/'). One that fails to run refuses the request."
+                                },
+                                "mutations": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "description": "Matches a plain GraphQL POST whose mutations are all on this list, so [] matches queries. The prompt names the mutations, and a request that could hide one is refused."
+                                }
+                              },
+                              "additionalProperties": false
+                            }
+                          ]
+                        },
+                        "description": "What the rule leaves alone: paths, or objects. Each counts for all domains of the rule unless it names its own."
+                      },
+                      "reason": {
+                        "type": "string",
+                        "description": "Why, for Claude and for the prompt, which shows the first sentence."
+                      },
+                      "yesLasts": {
+                        "enum": [
+                          "request",
+                          "session"
+                        ],
+                        "description": "ask only: a yes is never saved, and covers one request or this session. A yes to a whole domain lasts the session."
+                      },
+                      "yesCovers": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "array",
+                            "prefixItems": [
+                              {
+                                "type": "string"
+                              }
+                            ],
+                            "minItems": 1,
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        ],
+                        "description": "ask only, with access or path: a yes covers every HTTPS request with the same host and method under this path, with any query. A * alone stands for the one segment asked about, so \"/buckets/*\" asks once for each bucket. The longest match counts. Ignored where a different rule also asks, and with yesLasts \"request\" or mutations. Default: one URL, query included."
+                      }
+                    },
+                    "required": [
+                      "domain"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "description": "What is refused until you allow it on a prompt. With network.covers \"everything\", an app on the Agent SDK is asked through canUseTool about a domain that is listed here only as a whole. With strictAllowlist or allowManagedDomainsOnly, or where nobody can be asked, it stays refused. On macOS, the rules in a .claude/settings.json that sets network.covers to \"everything\" count only while it or another source with that value is in effect, and under another source they hold commands only if HTTPS inspection is set or the session started with it. One on a whole domain always counts. Written as network.allow is. Merged from all settings sources."
+            },
+            "deny": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "domain": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "array",
+                            "prefixItems": [
+                              {
+                                "type": "string"
+                              }
+                            ],
+                            "minItems": 1,
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        ],
+                        "description": "One domain or several, each written as in allowedDomains. A * can stand anywhere."
+                      },
+                      "access": {
+                        "const": "write",
+                        "description": "Leaves reads alone. Default: reads and writes."
+                      },
+                      "path": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "array",
+                            "prefixItems": [
+                              {
+                                "type": "string"
+                              }
+                            ],
+                            "minItems": 1,
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        ],
+                        "description": "Which requests, such as \"/api/**\". It covers what is under it, but a glob in allow or unless matches exactly. It is compared decoded, in any letter case and without the query. Default: every path."
+                      },
+                      "when": {
+                        "type": "string",
+                        "description": "A condition in a subset of CEL over request_method, request_host, request_port, request_path, request_query and request_headers, such as request_path.matches('^/v[0-9]+/'). One that fails to run refuses the request."
+                      },
+                      "unless": {
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "domain": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "array",
+                                      "prefixItems": [
+                                        {
+                                          "type": "string"
+                                        }
+                                      ],
+                                      "minItems": 1,
+                                      "items": {
+                                        "type": "string"
+                                      }
+                                    }
+                                  ]
+                                },
+                                "path": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "array",
+                                      "prefixItems": [
+                                        {
+                                          "type": "string"
+                                        }
+                                      ],
+                                      "minItems": 1,
+                                      "items": {
+                                        "type": "string"
+                                      }
+                                    }
+                                  ],
+                                  "description": "Which requests, such as \"/api/**\". It covers what is under it, but a glob in allow or unless matches exactly. It is compared decoded, in any letter case and without the query. Default: every path."
+                                },
+                                "when": {
+                                  "type": "string",
+                                  "description": "A condition in a subset of CEL over request_method, request_host, request_port, request_path, request_query and request_headers, such as request_path.matches('^/v[0-9]+/'). One that fails to run refuses the request."
+                                },
+                                "mutations": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "description": "Matches a plain GraphQL POST whose mutations are all on this list, so [] matches queries. The prompt names the mutations, and a request that could hide one is refused."
+                                }
+                              },
+                              "additionalProperties": false
+                            }
+                          ]
+                        },
+                        "description": "What the rule leaves alone: paths, or objects. Each counts for all domains of the rule unless it names its own."
+                      },
+                      "reason": {
+                        "type": "string",
+                        "description": "Why, for Claude and for the prompt, which shows the first sentence."
+                      },
+                      "yesLasts": {
+                        "enum": [
+                          "request",
+                          "session"
+                        ],
+                        "description": "ask only: a yes is never saved, and covers one request or this session. A yes to a whole domain lasts the session."
+                      },
+                      "yesCovers": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "array",
+                            "prefixItems": [
+                              {
+                                "type": "string"
+                              }
+                            ],
+                            "minItems": 1,
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        ],
+                        "description": "ask only, with access or path: a yes covers every HTTPS request with the same host and method under this path, with any query. A * alone stands for the one segment asked about, so \"/buckets/*\" asks once for each bucket. The longest match counts. Ignored where a different rule also asks, and with yesLasts \"request\" or mutations. Default: one URL, query included."
+                      }
+                    },
+                    "required": [
+                      "domain"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "description": "What is always refused. A domain alone is the same as one in deniedDomains. Written as network.allow is. Merged from all settings sources."
+            },
+            "trustGitOverSsh": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "macOS only: git hosts, each an exact host and port such as \"github.com:22\", where the network rules judge git over SSH by repository. It allows no host by itself. A fetch counts as one POST to git-upload-pack under the repository's path, and a push or a Git LFS upload as one to git-receive-pack. The sandbox runs ssh itself, with only the git command that it checked. Where it cannot, such as behind another proxy or for a rule that reads headers, the connection is asked about. A deny rule on the host and port still refuses all SSH there. List only a host where a repository has the same path over SSH, with or without a leading slash, as over HTTPS: GitHub and GitLab.com do, and Bitbucket Data Center and a plain SSH server don't. An entry counts only if each settings source with rules on that host lists it too, or is overridden by one that does. A value in project settings (.claude/settings.json and .claude/settings.local.json) counts only on macOS where those files set enabled to true and network.covers to everything, from the next start in a trusted folder whose hooks may run, and not where managed, --settings or user settings set up or lock the sandbox."
+            },
             "strictAllowlist": {
               "type": "boolean",
-              "description": "When true, the sandbox runtime deterministically denies hosts not in allowedDomains instead of prompting. Enforced for sandboxed commands only — in-process tools such as WebFetch are not gated by this setting. Only honored from user, managed/policy, or CLI (--settings) settings — project settings (.claude/settings.json and .claude/settings.local.json) are ignored, and while it is on their allowedDomains and WebFetch(domain:…) allow rules are left out of the allowlist."
+              "description": "When true, the sandbox runtime deterministically denies hosts not in allowedDomains instead of prompting. Enforced for sandboxed commands only — in-process tools such as WebFetch are not gated by this setting. With network.covers: \"everything\", WebFetch is denied an unlisted host too, even with a WebFetch(domain:*) allow rule. Only honored from user, managed/policy, or CLI (--settings) settings — project settings (.claude/settings.json and .claude/settings.local.json) are ignored, and while it is on their allowedDomains and WebFetch(domain:…) allow rules are left out of the allowlist."
             },
             "allowManagedDomainsOnly": {
               "type": "boolean",
@@ -3544,7 +4141,7 @@
               "items": {
                 "type": "string"
               },
-              "description": "macOS only: Unix socket paths to allow. Ignored on Linux (seccomp cannot filter by path). Merged across settings sources. When managed settings or a --settings file set allowUnsandboxedCommands: false, or managed settings set network.allowManagedDomainsOnly: true, values from project settings (.claude/settings.json and .claude/settings.local.json) are ignored."
+              "description": "macOS only: Unix socket paths to allow. Ignored on Linux (seccomp cannot filter by path). Where the sandbox limits only the network, the path of Listeners in the folder \"/var/run/com.apple.launchd.*\" (under /tmp on older macOS) names the system SSH agent. Commands can then use its keys and, where /usr/local/lib is writable, have it run code outside the sandbox. Merged across settings sources. When managed settings or a --settings file set allowUnsandboxedCommands: false, or managed settings set network.allowManagedDomainsOnly: true, values from project settings (.claude/settings.json and .claude/settings.local.json) are ignored."
             },
             "allowAllUnixSockets": {
               "type": "boolean",
@@ -3552,22 +4149,29 @@
             },
             "allowLocalBinding": {
               "type": "boolean",
-              "description": "macOS only: If true, sandboxed commands can bind to localhost ports. When managed settings or a --settings file set allowUnsandboxedCommands: false, or managed settings set network.allowManagedDomainsOnly: true, true from project settings (.claude/settings.json and .claude/settings.local.json) is ignored (false there still applies)."
+              "description": "macOS only: If true, sandboxed commands can bind to localhost ports. Under covers \"everything\", localhost then counts as an allowed host too, unless it is denied or the host list is locked. When managed settings or a --settings file set allowUnsandboxedCommands: false, or managed settings set network.allowManagedDomainsOnly: true, true from project settings (.claude/settings.json and .claude/settings.local.json) is ignored (false there still applies)."
+            },
+            "allowLocalPorts": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "description": "macOS only: localhost TCP ports that sandboxed commands can connect to directly. The sandbox does not filter what the program on that port does for them. A local address in network.deniedDomains closes the port. Read from managed settings alone under strictAllowlist, allowManagedDomainsOnly or a managed allowLocalBinding of false. A value in project settings (.claude/settings.json and .claude/settings.local.json) counts only on macOS where those files set enabled to true and network.covers to everything, from the next start in a trusted folder whose hooks may run, and not where managed, --settings or user settings set up or lock the sandbox."
             },
             "allowMachLookup": {
               "type": "array",
               "items": {
                 "type": "string"
               },
-              "description": "macOS only: Additional XPC/Mach service names to allow looking up. Supports trailing-wildcard prefix matching (e.g., \"com.apple.coresimulator.*\"). Needed for tools that communicate via XPC such as the iOS Simulator or Playwright. Merged across settings sources. When managed settings or a --settings file set allowUnsandboxedCommands: false, or managed settings set network.allowManagedDomainsOnly: true, values from project settings (.claude/settings.json and .claude/settings.local.json) are ignored."
+              "description": "macOS only: Additional XPC/Mach service names to allow looking up. Supports trailing-wildcard prefix matching (e.g., \"com.apple.CoreSimulator.*\"). Needed for tools that communicate via XPC such as the iOS Simulator or Playwright. Each entry lets sandboxed commands reach services outside the sandbox, and the sandbox does not confine what those services do for them. Merged across settings sources. When managed settings or a --settings file set allowUnsandboxedCommands: false, or managed settings set network.allowManagedDomainsOnly: true, values from project settings (.claude/settings.json and .claude/settings.local.json) are ignored."
             },
             "httpProxyPort": {
               "type": "number",
-              "description": "Local TCP port of your own HTTP proxy for sandboxed traffic, used instead of the proxy Claude Code runs. When managed settings or a --settings file set allowUnsandboxedCommands: false, network.deniedDomains or a WebFetch(domain:…) deny rule, when managed settings set network.allowManagedDomainsOnly: true, or when managed, --settings or user settings set network.strictAllowlist: true, values from project settings (.claude/settings.json and .claude/settings.local.json) are ignored. With network.allowManagedDomainsOnly, only managed settings may set it."
+              "description": "Local TCP port of your own HTTP proxy for sandboxed traffic, used instead of the proxy Claude Code runs. When managed settings or a --settings file set allowUnsandboxedCommands: false, network.deniedDomains, a network request rule or a WebFetch(domain:…) deny rule, when managed settings set network.allowManagedDomainsOnly: true, or when managed, --settings or user settings set network.strictAllowlist: true, values from project settings (.claude/settings.json and .claude/settings.local.json) are ignored. With network.allowManagedDomainsOnly, only managed settings may set it. With network.covers \"everything\" on macOS, a project value is ignored, and a value that would otherwise be used makes the sandbox deny every host instead."
             },
             "socksProxyPort": {
               "type": "number",
-              "description": "Local TCP port of your own SOCKS5 proxy for sandboxed traffic, used instead of the proxy Claude Code runs. When managed settings or a --settings file set allowUnsandboxedCommands: false, network.deniedDomains or a WebFetch(domain:…) deny rule, when managed settings set network.allowManagedDomainsOnly: true, or when managed, --settings or user settings set network.strictAllowlist: true, values from project settings (.claude/settings.json and .claude/settings.local.json) are ignored. With network.allowManagedDomainsOnly, only managed settings may set it."
+              "description": "Local TCP port of your own SOCKS5 proxy for sandboxed traffic, used instead of the proxy Claude Code runs. When managed settings or a --settings file set allowUnsandboxedCommands: false, network.deniedDomains, a network request rule or a WebFetch(domain:…) deny rule, when managed settings set network.allowManagedDomainsOnly: true, or when managed, --settings or user settings set network.strictAllowlist: true, values from project settings (.claude/settings.json and .claude/settings.local.json) are ignored. With network.allowManagedDomainsOnly, only managed settings may set it. With network.covers \"everything\" on macOS, a project value is ignored, and a value that would otherwise be used makes the sandbox deny every host instead."
             },
             "tlsTerminate": {
               "type": "object",
@@ -3577,10 +4181,28 @@
                 },
                 "caKeyPath": {
                   "type": "string"
+                },
+                "excludeDomains": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Hosts whose HTTPS is left as it is, for programs that pin certificates or present their own. Ignored on native Windows."
+                },
+                "onlyWhereNeeded": {
+                  "type": "boolean",
+                  "description": "Inspect HTTPS only where a network rule has to read or ask about requests (denyWrite on a whole host too), or a masked credential can be sent (with no injectHosts, all of allowedDomains). Other allowed hosts pass through, so WebSockets and programs with their own certificate authorities work there. Their Host header is not checked, so a command can reach another host on the same servers, even one with rules. Programs that use the sandbox certificate bundle need any private certificate authority of those hosts in extraCaCertPaths. On macOS this setting has programs built with Go 1.27 or later use that bundle in place of the keychain. Where managed settings set sandbox.network, only they can turn this on (or project settings, where their tlsTerminate counts). Default: false. Ignored on native Windows."
+                },
+                "extraCaCertPaths": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "PEM files of certificate authorities that sandboxed commands trust too. Ignored on native Windows."
                 }
               },
               "additionalProperties": false,
-              "description": "[EXPERIMENTAL] Enable in-process TLS termination so the per-request filter can see HTTPS request bodies. Provide a CA cert+key, or omit both to have sandbox-runtime generate an ephemeral one for the session. On native Windows an ephemeral CA cannot pass the sandbox trust check, so omitting the paths uses a persistent CA managed by the sandbox runtime (set up and trusted via /sandbox install); configured paths are passed to the sandbox runtime verbatim, which rejects a bad or incomplete pair at sandbox initialization. Only honored from user, managed/policy, or CLI (`--settings`) settings — project settings (.claude/settings.json and .claude/settings.local.json) are ignored."
+              "description": "[EXPERIMENTAL] Enable in-process TLS termination so the per-request filter can see HTTPS request bodies. Provide a CA cert+key, or omit both to have sandbox-runtime generate an ephemeral one for the session. On native Windows an ephemeral CA cannot pass the sandbox trust check, so omitting the paths uses a persistent CA managed by the sandbox runtime (set up and trusted via /sandbox install); configured paths are passed to the sandbox runtime verbatim, which rejects a bad or incomplete pair at sandbox initialization. A value in project settings (.claude/settings.json and .claude/settings.local.json) counts only on macOS where those files set enabled to true and network.covers to everything, from the next start in a trusted folder whose hooks may run, and not where managed, --settings or user settings set up or lock the sandbox."
             }
           },
           "additionalProperties": false
@@ -3620,9 +4242,140 @@
               "type": "boolean",
               "description": "When true (set in managed settings), only allowRead paths from policySettings are used."
             },
+            "allow": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "path": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "array",
+                            "prefixItems": [
+                              {
+                                "type": "string"
+                              }
+                            ],
+                            "minItems": 1,
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "path"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "description": "Paths that sandboxed commands may write, each a path or { \"path\": … }. The same as allowWrite. It has no access, because files can be read unless a deny covers them. It opens nothing that a deny covers: only allowRead does, for reads."
+            },
+            "deny": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "path": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "array",
+                            "prefixItems": [
+                              {
+                                "type": "string"
+                              }
+                            ],
+                            "minItems": 1,
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        ]
+                      },
+                      "access": {
+                        "const": "write"
+                      }
+                    },
+                    "required": [
+                      "path"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "description": "Paths that sandboxed commands may not read or write, each a path or { \"path\": …, \"access\": \"write\" }, which leaves reads alone. Like denyRead and denyWrite, but on Linux nothing that may be written inside such a path can be read either."
+            },
+            "ask": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "path": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "array",
+                            "prefixItems": [
+                              {
+                                "type": "string"
+                              }
+                            ],
+                            "minItems": 1,
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        ]
+                      },
+                      "access": {
+                        "const": "write"
+                      },
+                      "reason": {
+                        "type": "string",
+                        "description": "Why, for the prompt. Not shown from a project."
+                      },
+                      "yesLasts": {
+                        "const": "session",
+                        "description": "A yes is never saved, and covers this session."
+                      }
+                    },
+                    "required": [
+                      "path"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "description": "Paths that stay closed to sandboxed commands until you allow them on a prompt, written as in deny. The prompt comes after a command failed on the path and its words or its error name it. Otherwise, on Windows, or where nobody can be asked, the path stays closed. A yes opens the path for reading and writing, but one to a project's entry lasts for the session and opens no more than would be open without the entry. A deny beats an ask, and an ask beats an allow."
+            },
             "disabled": {
               "type": "boolean",
-              "description": "macOS and Linux/WSL only: skip filesystem isolation entirely while keeping network and seccomp isolation. Ignored on native Windows, where the sandboxed process runs as a separate user with no inherent rights, so skipping the filesystem rules would withhold every access grant rather than loosen them — filesystem isolation stays on there. Sandboxed commands get unrestricted read/write access to the host filesystem; network egress is still confined to network.allowedDomains. Intended for deployments whose goal is egress control rather than filesystem containment. Does not change Bash prompting: sandbox.autoAllowBashIfSandboxed is independent and still defaults to true, so set it to false to keep prompting for sandboxed commands. Drops the read protection from filesystem.denyRead and credentials.files deny entries for sandboxed commands, since both are enforced by the filesystem layer this turns off; credentials.files mask entries (sentinel binds) and credentials.envVars deny/mask are unaffected. Only honored from user, managed/policy, or CLI (`--settings`) settings — project settings (.claude/settings.json and .claude/settings.local.json) are ignored. If managed settings configure sandbox.filesystem at all, or list any sandbox.credentials.files deny entry, only managed settings can set this: an admin who deployed filesystem restrictions must not have them switched off by a user-writable file. (sandbox.credentials.envVars and credentials.files mask entries do not pin it — env scrubbing and sentinel binds are independent of the filesystem layer and survive this setting.) When unset, filesystem isolation stays on."
+              "description": "macOS and Linux/WSL only: skip filesystem isolation entirely while keeping network and seccomp isolation. Ignored on native Windows, where the sandboxed process runs as a separate user with no inherent rights, so skipping the filesystem rules would withhold every access grant rather than loosen them — filesystem isolation stays on there. Sandboxed commands get unrestricted read/write access to the host filesystem (under network.covers \"everything\", with the exceptions that limits \"network\" has); network egress is still confined to network.allowedDomains. Intended for deployments whose goal is egress control rather than filesystem containment. Does not change Bash prompting: sandbox.autoAllowBashIfSandboxed is independent and still defaults to false, so sandboxed commands keep going through the permission flow unless it is set to true. Drops the read protection from filesystem.denyRead and credentials.files deny entries for sandboxed commands, since both are enforced by the filesystem layer this turns off; credentials.files mask entries (sentinel binds) and credentials.envVars deny/mask are unaffected. Only honored from user, managed/policy, or CLI (`--settings`) settings — project settings (.claude/settings.json and .claude/settings.local.json) are ignored. If managed settings configure sandbox.filesystem at all, list any sandbox.credentials.files deny entry, or set sandbox.credentials.preset to \"standard\", only managed settings can set this: an admin who deployed filesystem restrictions must not have them switched off by a user-writable file. (sandbox.credentials.envVars and credentials.files mask entries do not pin it — env scrubbing and sentinel binds are independent of the filesystem layer and survive this setting.) When unset, filesystem isolation stays on."
             }
           },
           "additionalProperties": false
@@ -3630,6 +4383,13 @@
         "credentials": {
           "type": "object",
           "properties": {
+            "preset": {
+              "enum": [
+                "none",
+                "standard"
+              ],
+              "description": "Whether sandboxed commands are kept from reading the known credential stores: SSH, AWS, Google Cloud, Azure, Okta, Vault, Terraform, GnuPG and Claude Code's sign-in tokens, in their default places in the home folder and, on Windows, %APPDATA% (in ~/.ssh, known_hosts, allowed_signers and up to 100 *.pub files stay readable). \"standard\", the default, denies them as filesystem.denyRead would, so filesystem.allowRead can open one store again. \"none\" turns the list off. In Claude Desktop's Code tab, the list holds only Claude Code's sign-in tokens where only the limits that Desktop sets turn the sandbox on. On Linux and WSL, a credentials.files mask on a file in a store leaves the rest of that store to your own entries, and a command that is already running can read a store that is created or replaced after it started. Environment variables, the macOS Keychain, Windows Credential Manager, an API key that Claude Code saved in ~/.claude.json and, on WSL, the Windows profile are not covered. On native Windows this applies to the \"mxc\" backend only: the sandbox account of \"sandboxuser\" has a list of its own. On Linux and WSL it does not apply with CLAUDE_CODE_SUBPROCESS_ENV_SCRUB. In managed settings, \"standard\" also keeps users from setting filesystem.disabled. Only honored from user, managed/policy, or CLI (`--settings`) settings — project settings (.claude/settings.json and .claude/settings.local.json) are ignored, and so is a filesystem.allowRead there that names a store on the list."
+            },
             "files": {
               "type": "array",
               "items": {
@@ -3733,7 +4493,7 @@
                     "items": {
                       "type": "string"
                     },
-                    "description": "Optional narrowing of where the proxy substitutes this credential. Only meaningful when mode is `mask`; accepted but ignored for `deny`. If unset, defaults to `network.allowedDomains` — the credential is injected at every reachable host. Each entry must be reachable via `network.allowedDomains` (sandbox-runtime validates this)."
+                    "description": "Optional narrowing of where the proxy substitutes this credential. Only meaningful when mode is `mask`; accepted but ignored for `deny`. If unset, defaults to `network.allowedDomains` — the credential is injected at every reachable host. A masked AWS secret key that signs requests is the exception: with no list it is never injected. Each entry must be reachable via `network.allowedDomains` (sandbox-runtime validates this)."
                   }
                 },
                 "required": [
@@ -3820,6 +4580,14 @@
           "type": "boolean",
           "description": "Linux only: Run without the fresh /proc mount, for hosts such as unprivileged Docker containers that cannot create one. **Reduces security** — the host /proc stays readable by sandboxed commands. Default: false. When managed settings or a --settings file set allowUnsandboxedCommands: false, or managed settings set network.allowManagedDomainsOnly: true, true from project settings (.claude/settings.json and .claude/settings.local.json) is ignored (false there still applies)."
         },
+        "allowNestedUserNamespaces": {
+          "type": "boolean",
+          "description": "Linux/WSL only: Let sandboxed commands create user namespaces of their own, which the sandbox refuses by default. Needed by tools that sandbox themselves that way, such as Chromium's and Electron's sandbox, a nested bubblewrap, and `unshare`. **Removes code-execution isolation** — in any folder a hostile command may write, it can then bypass filesystem.denyWrite, filesystem.denyRead, credentials.files entries and the paths the sandbox always write-protects (such as .claude/settings.json, git hooks and git config), and so plant code that later runs outside the sandbox; while autoAllowBashIfSandboxed is on, the command that plants it needs no approval. Default: false. Only honored from user, managed/policy, or CLI (--settings) settings — true from project settings (.claude/settings.json and .claude/settings.local.json) is ignored (false there still applies)."
+        },
+        "allowNewRepositories": {
+          "type": "boolean",
+          "description": "macOS only: Let sandboxed commands clone or create a git repository in a new folder, in the working directory or one folder down. Folders whose name begins with a dot are not covered. The sandbox otherwise stops them, because it keeps git hooks and git config there read-only. Linux and WSL do not need this. Repositories that are already there, at most two folders down, stay protected, and sandboxed commands cannot move them, or folders in .claude. **Reduces security**: git hooks and config in deeper folders, and files such as .mcp.json and .vscode in folders with no repository, are protected less well. Default: false. Only honored from user, managed/policy, or CLI (--settings) settings. Project settings (.claude/settings.json and .claude/settings.local.json) are ignored."
+        },
         "enableWeakerNetworkIsolation": {
           "type": "boolean",
           "description": "macOS only: Allow access to com.apple.trustd.agent in the sandbox. Needed for Go-based CLI tools (gh, gcloud, terraform, etc.) to verify TLS certificates when using httpProxyPort with a MITM proxy and custom CA. **Reduces security** — opens a potential data exfiltration vector through the trustd service. Default: false. When managed settings or a --settings file set allowUnsandboxedCommands: false, or managed settings set network.allowManagedDomainsOnly: true, true from project settings (.claude/settings.json and .claude/settings.local.json) is ignored (false there still applies)."
@@ -3828,12 +4596,23 @@
           "type": "boolean",
           "description": "macOS only: Allow sandboxed commands to send Apple Events (and look up the appleeventsd Mach service). Needed for `open`, `osascript`, and browser-based auth flows that open URLs. **Removes code-execution isolation** — sandboxed commands can launch other applications unsandboxed with no user prompt, and can script running apps (e.g. Terminal) subject to the user's per-app TCC automation consent. Only honored from user, managed/policy, or CLI (--settings) settings — project settings (.claude/settings.json and .claude/settings.local.json) are ignored. Default: false"
         },
+        "limits": {
+          "enum": [
+            "all",
+            "network"
+          ],
+          "description": "What the sandbox holds commands in. \"all\" is the full sandbox. \"network\" is macOS only: commands are held in what could reach the network, and files are open, except for the native install, configuration and private folders of Claude Code, filesystem.denyRead, denyWrite and Read and Edit deny rules. Where there are managed settings, --settings and user settings cannot set \"network\". Otherwise it is read from --settings if that sets it, else from user settings. A value in project settings (.claude/settings.json and .claude/settings.local.json) counts only on macOS where those files set enabled to true and network.covers to everything, from the next start in a trusted folder whose hooks may run, and not where managed, --settings or user settings set up or lock the sandbox. Files stay closed where any settings say \"all\", list credentials.files, set credentials.preset or blockReadsOutsideWorkingDirectories, or where --settings sets enabled without it. Default: \"all\""
+        },
         "excludedCommands": {
           "type": "array",
           "items": {
             "type": "string"
           },
-          "description": "Command patterns (Bash permission-rule syntax) that always run outside the sandbox. A convenience, not a security boundary: excluded commands still go through the permission flow. Merged across settings sources. When managed settings or a --settings file set allowUnsandboxedCommands: false, or managed settings set network.allowManagedDomainsOnly: true, values from project settings (.claude/settings.json and .claude/settings.local.json) are ignored."
+          "description": "Command patterns (Bash permission-rule syntax) for commands to run outside the sandbox. An entry takes a call out of the sandbox only when every command in the call matches an entry: in a Bash pipe or a chain such as `a && b`, each part needs its own match. Some calls stay sandboxed whatever the entries, such as one with a `cd`, a command substitution, or a redirect other than a file-descriptor duplication like `2>&1`, a heredoc included. A convenience, not a security boundary: excluded commands still go through the permission flow. Merged across settings sources. When managed settings or a --settings file set allowUnsandboxedCommands: false, or managed settings set network.allowManagedDomainsOnly: true, values from project settings (.claude/settings.json and .claude/settings.local.json) are ignored. With allowManagedExcludedCommandsOnly, only managed settings supply it. With network.covers: \"everything\", an entry lifts only the file and credential limits of a Bash command, which stays behind the network filter."
+        },
+        "allowManagedExcludedCommandsOnly": {
+          "type": "boolean",
+          "description": "When true (and set in managed settings), only excludedCommands entries from managed settings count. Entries in user, project, local and --settings sources are ignored, and /sandbox exclude is refused. It neither turns the sandbox on nor closes dangerouslyDisableSandbox. To require the sandbox, set enabled and failIfUnavailable to true and allowUnsandboxedCommands to false beside this setting."
         },
         "ripgrep": {
           "type": "object",
@@ -3875,7 +4654,7 @@
         "notify",
         "quiet"
       ],
-      "description": "Model-drafted feedback (the SendFeedback tool). \"notify\" (default) shows a one-line notice when a draft is queued; \"quiet\" shows only the footer counter; \"off\" disables the tool entirely so drafts are never queued."
+      "description": "Deprecated: Claude no longer drafts feedback. Settings that hold it still load."
     },
     "spinnerTipsEnabled": {
       "type": "boolean",
@@ -3999,6 +4778,15 @@
       ],
       "description": "Persisted effort level for supported models."
     },
+    "lockedEffortLevel": {
+      "enum": [
+        "medium",
+        "low",
+        "high",
+        "xhigh"
+      ],
+      "description": "Effort level that people cannot change: it applies instead of /effort, --effort, CLAUDE_CODE_EFFORT_LEVEL, effortLevel, and the effort of skills and agents. A lower maxEffortLevel in managed settings or --settings still applies, and a model without the level runs at the nearest one it has. CLAUDE_CODE_EXTRA_BODY is not covered. Use effortLevel for a starting value that people can change. Read from managed settings only."
+    },
     "maxEffortLevel": {
       "enum": [
         "medium",
@@ -4043,7 +4831,7 @@
                 "const": "auto"
               }
             ],
-            "description": "Auto-compact window for this model, in tokens (100000 to 1000000), or \"auto\" for the window tuned for the model. Within one settings file it replaces the top-level autoCompactWindow for the model. /autocompact saves here. The canonical model name as key also matches its dated, [1m], Bedrock and Vertex spellings."
+            "description": "Auto-compact window for this model, in tokens (at least 100000), or \"auto\" for the window tuned for the model. Within one settings file it replaces the top-level autoCompactWindow for the model. /autocompact saves here. The canonical model name as key also matches its dated, [1m], Bedrock and Vertex spellings."
           }
         },
         "additionalProperties": {}
@@ -4064,7 +4852,7 @@
     },
     "fastMode": {
       "type": "boolean",
-      "description": "When true, fast mode is enabled. When absent or false, fast mode is off."
+      "description": "When true, fast mode is enabled. When absent or false, fast mode is off. On Google Cloud a saved value is ignored: use /fast each session."
     },
     "fastModePerSessionOptIn": {
       "type": "boolean",
@@ -4089,7 +4877,7 @@
         "10m",
         "never"
       ],
-      "description": "Idle time before Claude's questions auto-continue with any answers selected so far. Defaults to never — auto-continue only runs when explicitly set to 60s/5m/10m."
+      "description": "Idle time before Claude's questions in the terminal auto-continue with any answers selected so far. When unset, the terminal does not auto-continue. The Claude desktop and web apps show Claude's questions in their own interface and may move on from some unanswered ones after a wait the app sets. Claude is then told that nobody answered and uses its best judgment. In sessions that read this setting, only \"never\" stops the apps from moving on. Leaving it unset does not. Cloud sessions and Cowork tasks do not read your user settings file (~/.claude/settings.json), and managed settings do not reach all of them. This setting is ignored in a project's settings files."
     },
     "dialogExpiry": {
       "enum": [
@@ -4098,7 +4886,7 @@
         "10m",
         "never"
       ],
-      "description": "Max time a permission/user dialog forwarded to a remote client stays parked awaiting an answer, and how long a HELD cross-session message awaits approval, before either resolves to its safe no-action default (cancelled / dropped-with-denial). Defaults to 5m to match the long-standing remote-dialog deadline; \"never\" disables the deadline. Local-only permission prompts (no remote client) are unaffected. The CLAUDE_CODE_USER_DIALOG_TIMEOUT_MS env var, when set, overrides this. Read from trusted sources only (never a checked-in repo settings file)."
+      "description": "Max time a permission/user dialog forwarded to a remote client stays parked awaiting an answer, and how long a HELD cross-session message awaits approval, before either resolves to its safe no-action default (cancelled / dropped-with-denial). Most dialogs default to 5m; \"never\" disables the deadline. Local-only permission prompts (no remote client) are unaffected. The CLAUDE_CODE_USER_DIALOG_TIMEOUT_MS env var, when set, overrides this. Read from trusted sources only (never a checked-in repo settings file)."
     },
     "agent": {
       "type": "string",
@@ -4219,6 +5007,10 @@
     "requiredMaximumVersion": {
       "type": "string",
       "description": "Maximum Claude Code version allowed to start. If the running version is newer, Claude Code exits at startup with instructions to install an approved version. Only enforced from managed (policy) settings."
+    },
+    "downloadsMirrorUrl": {
+      "type": "string",
+      "description": "Anthropic-run mirror from which native installs download Claude Code releases (claude install, claude update, and auto-updates), instead of https://downloads.claude.ai. Must be exactly https://claude.fedstart.com/claude-downloads (Claude for Government). Any other value stops installs and updates with an error. CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC normally turns auto-updates off, but not with this mirror set. Only read from managed (policy) settings."
     },
     "plansDirectory": {
       "type": "string",
@@ -4351,6 +5143,11 @@
       },
       "description": "SSH connection configurations for remote environments. Typically set in managed settings by enterprise administrators to pre-configure SSH connections for team members."
     },
+    "sshHostCommands": {
+      "type": "array",
+      "items": {},
+      "description": "SSH connections in Claude Desktop whose host comes from a command. A list of entries, each with `id`, `name` and `command`, and optionally `sshIdentityFile` and `startDirectory`. Desktop runs `command` on this computer when you create the connection or another host for it, not each time you connect. `command` is a program name or absolute path (single-quote a path with spaces), then plain arguments. Nothing else can be quoted. For pipes, variables or a leading `~`, use a script. On Windows, a program that is not a name on PATH must be a full path from a drive letter, such as `C:/tools/acme.exe`, ending in `.exe`, `.cmd` or `.bat`. Quoted paths and Windows need Claude Desktop v4.16336.0 or later. The command must print only the host on standard output: `host` or `user\\@host` on one line, or a JSON object with `sshHost` and, optionally, `sshPort` and `startDirectory`. Desktop reads this key only from user settings and from this computer's managed settings. Claude Code itself does not use it."
+    },
     "claudeMd": {
       "type": "string",
       "description": "CLAUDE.md-style instructions injected as organization-managed memory. Only honored from managed/policy settings."
@@ -4364,7 +5161,7 @@
     },
     "pluginTrustMessage": {
       "type": "string",
-      "description": "Custom message to append to the plugin trust warning shown before installation. Only read from policy settings (managed-settings.json / MDM). Useful for enterprise administrators to add organization-specific context (e.g., \"All plugins from our internal marketplace are vetted and approved.\")."
+      "description": "Custom message to append to the plugin trust warning. Only read from policy settings (managed-settings.json / MDM). Useful for enterprise administrators to add organization-specific context (e.g., \"All plugins from our internal marketplace are vetted and approved.\")."
     },
     "theme": {
       "type": "string",
@@ -4412,11 +5209,11 @@
     },
     "precomputeCompactionEnabled": {
       "type": "boolean",
-      "description": "Precompute the compaction summary in the background before it is needed. Only applies when auto-compact is on."
+      "description": "Precompute the compaction summary in the background before it is needed. Only applies when auto-compact is on. Defaults to true, or to false on an Enterprise plan."
     },
     "idleCompaction": {
       "type": "boolean",
-      "description": "Set to false to stop Claude Code from compacting a long conversation while the session is idle. Setting it to true does not turn idle compaction on."
+      "description": "Set to false to stop Claude Code from compacting a long conversation while the session is idle, or before your first message when you resume one whose prompt cache has expired. Defaults to true."
     },
     "switchModelsOnFlag": {
       "type": "boolean",
@@ -4436,7 +5233,7 @@
     },
     "fileCheckpointingEnabled": {
       "type": "boolean",
-      "description": "Snapshot files before edits so /rewind can restore them"
+      "description": "Snapshot files before edits so /rewind can restore them. In a session an SDK starts, only an administrator's false applies"
     },
     "showTurnDuration": {
       "type": "boolean",
@@ -4484,7 +5281,7 @@
         "accept",
         "refuse"
       ],
-      "description": "Inbound cross-session peer messages (SendMessage from your other sessions): 'accept' delivers them, 'hold' parks them for your review without letting Claude act, 'refuse' opts this session out. An explicit value always wins. Unset (mode parity): a message auto-delivers only when the sending session's permission-mode class matches yours (bypass↔bypass or prompting↔prompting); a mismatched sender's message is held for your approval; a sender that asserts no class is held only while this session bypasses permission prompts."
+      "description": "Inbound cross-session peer messages (SendMessage from your other sessions): 'accept' delivers them, 'hold' parks them for your review without letting Claude act, 'refuse' opts this session out. An explicit value always wins. Unset (mode parity): a message auto-delivers only when the sending session's permission-mode class matches yours (bypass↔bypass or prompting↔prompting); a mismatched sender's message is held for your approval; a sender that asserts no class is held only while this session bypasses permission prompts. Unset in an Agent SDK session that has CLAUDE_CONFIG_DIR set and loads no user settings: messages from sessions of another config directory are refused."
     },
     "autoUploadSessions": {
       "type": "boolean",
@@ -4497,6 +5294,53 @@
     "agentPushNotifEnabled": {
       "type": "boolean",
       "description": "Allow Claude to push proactive mobile notifications"
+    },
+    "skipAutoPermissionPrompt": {
+      "type": "boolean",
+      "description": "Whether the user has accepted the auto mode opt-in dialog"
+    },
+    "useAutoModeDuringPlan": {
+      "type": "boolean",
+      "description": "Whether plan mode uses auto mode semantics when auto mode is available (default: true)"
+    },
+    "autoMode": {
+      "type": "object",
+      "properties": {
+        "allow": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Rules for the auto mode classifier allow section. Include the literal string \"$defaults\" to inherit the built-in rules at that position."
+        },
+        "soft_deny": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Rules for the auto mode classifier SOFT BLOCK section — destructive/irreversible actions that user intent can clear. Include the literal string \"$defaults\" to inherit the built-in rules at that position. With permissions.blockReadsOutsideWorkingDirectories on, the classifier may decide the shell commands that setting asks about, and Claude Code then adds a rule about them here."
+        },
+        "hard_deny": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Rules for the auto mode classifier HARD BLOCK section — security boundaries that user intent does NOT clear. Include the literal string \"$defaults\" to inherit the built-in rules at that position."
+        },
+        "environment": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Entries for the auto mode classifier environment section. Include the literal string \"$defaults\" to inherit the built-in entries at that position."
+        },
+        "classifyAllShell": {
+          "type": "boolean",
+          "description": "When true, every Bash/PowerShell allow rule is suspended while auto mode is active so all shell commands are routed through the classifier (higher safety, more classifier calls). Default: false."
+        }
+      },
+      "additionalProperties": false,
+      "description": "Auto mode classifier prompt customization"
     },
     "disableDeepLinkRegistration": {
       "const": "disable",

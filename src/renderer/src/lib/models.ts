@@ -6,9 +6,11 @@ import { modelLabel } from './format'
 export const CLAUDE_MODELS = [
   'claude-fable-5-2',
   'claude-fable-5-2[1m]',
+  'claude-opus-5-6',
+  'claude-sonnet-5-6',
+  'claude-haiku-5-5',
   'claude-opus-5-5',
   'claude-sonnet-5-5',
-  'claude-haiku-5-5',
   'claude-fable-5-1',
   'claude-fable-5-1[1m]',
   'claude-opus-5',

@@ -1,12 +1,14 @@
 import React, { memo } from 'react'
-import { AlertTriangle, Brain, History, Info, Lightbulb, Sparkles, Undo2 } from 'lucide-react'
-import type { AssistantChatMessage, ChatMessage } from '@shared/types'
+import { AlertTriangle, ArrowLeftRight, Brain, History, Info, Lightbulb, Sparkles, Undo2 } from 'lucide-react'
+import type { AssistantChatMessage, ChatMessage, ModelSwitchView } from '@shared/types'
 import { Markdown } from './Markdown'
 import { ToolCallCard } from './ToolCallCard'
 import { LinkifiedText } from './LinkifiedText'
 import { formatCost, formatDateTime, formatDuration, formatStamp, formatTime, formatTokens, modelLabel } from '@/lib/format'
 import { useStore } from '@/store'
 import { useChatCtx } from './ChatContext'
+import { ModelIcon } from '../common/ModelIcon'
+import { MODEL_SWITCH_SUBTYPES, switchLasts, switchReason } from '@/lib/modelSwitch'
 
 /**
  * What has happened to a prompt you typed. There are two states and no others: Claude Code has
@@ -178,6 +180,39 @@ export const MessageItem = memo(function MessageItem({ message, depth = 0, state
             <div className="recap-body">
               <LinkifiedText text={message.text} />
             </div>
+          </div>
+        )
+      }
+      // Claude Code answered with another model than the chat's own. That must be impossible to
+      // miss, so it is a card of its own in the chat, and the chat's latest switch is also pinned
+      // above the conversation (ModelSwitchBanner).
+      if (MODEL_SWITCH_SUBTYPES.has(message.subtype)) {
+        const s = message.data?.modelSwitch as ModelSwitchView | undefined
+        return (
+          <div className="msg-model-switch" data-model-switch={message.id}>
+            <div className="mms-head">
+              <ArrowLeftRight size={17} />
+              <span>Model switched automatically</span>
+              {s && (
+                <span className="msb-models">
+                  <ModelIcon model={s.from} size={13} /> {modelLabel(s.from)} <span className="msb-arrow">→</span> <ModelIcon model={s.to} size={13} /> <b>{modelLabel(s.to)}</b>
+                </span>
+              )}
+              <span className="mms-time" data-tip={formatDateTime(message.ts)}>{formatTime(message.ts)}</span>
+            </div>
+            {s ? (
+              <>
+                <div className="mms-why">{switchReason(s)}. {switchLasts(s)}</div>
+                {s.text && (
+                  <details className="msb-notice">
+                    <summary>Claude Code's notice</summary>
+                    <div><LinkifiedText text={s.text} /></div>
+                  </details>
+                )}
+              </>
+            ) : (
+              <div className="mms-why"><LinkifiedText text={message.text} /></div>
+            )}
           </div>
         )
       }

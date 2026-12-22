@@ -309,6 +309,29 @@ a:hover { text-decoration: underline; }
   background: var(--bg-elev2); border: 1px solid var(--border-strong); font-size: 12.5px; color: var(--text-dim);
 }
 .older-banner .body { flex: 1; min-width: 0; }
+/* Claude Code moved the chat to another model by itself: pinned above the chat until closed, and a
+   card in the chat where it happened. Written larger than the chat text so it cannot be missed. */
+.model-switch-banner {
+  display: flex; align-items: flex-start; gap: 10px; margin: 8px 20px 4px; padding: 10px 14px; border-radius: 12px;
+  background: rgba(227, 179, 65, 0.14); border: 1.5px solid var(--amber); color: var(--text); font-size: 15px;
+}
+.model-switch-banner .msb-mark { color: var(--amber); flex-shrink: 0; margin-top: 2px; }
+.model-switch-banner .msb-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.msb-actions { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.msg-model-switch {
+  display: flex; flex-direction: column; gap: 6px; padding: 12px 16px; border-radius: 12px; font-size: 15px;
+  background: rgba(227, 179, 65, 0.14); border: 1.5px solid var(--amber); border-left-width: 5px; color: var(--text);
+}
+.msb-head, .mms-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; font-weight: 600; color: var(--amber); }
+.mms-head svg { flex-shrink: 0; }
+.msb-models { display: inline-flex; align-items: center; gap: 5px; color: var(--text); font-weight: 500; }
+.msb-models b { font-weight: 700; }
+.msb-arrow { color: var(--amber); font-weight: 700; }
+.msb-time, .mms-time { font-weight: 400; font-size: 12px; color: var(--text-faint); font-family: var(--mono); }
+.msb-why, .mms-why { line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
+.msb-notice { font-size: 12.5px; color: var(--text-dim); }
+.msb-notice > summary { cursor: pointer; }
+.msb-notice > div { margin-top: 6px; white-space: pre-wrap; word-break: break-word; max-height: 240px; overflow: auto; }
 .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; color: var(--text-dim); gap: 10px; text-align: center; padding: 40px; }
 .empty-state h2 { font-weight: 600; font-size: 18px; margin: 0; color: var(--text); }
 .empty-state .hint { font-size: 12.5px; color: var(--text-faint); max-width: 420px; line-height: 1.5; }

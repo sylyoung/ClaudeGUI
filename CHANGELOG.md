@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.0.82 — 2026-12-21
+
+### New Claude models
+
+- Bundles Claude Agent SDK 0.3.354 / Claude Code 2.1.354, which knows Opus 5.6, Sonnet 5.6 and
+  Fable 5.2. The settings catalogue now covers 189 settings.
+- The model pickers add Opus 5.6 and Sonnet 5.6 and keep every earlier choice: Fable 5.2 and 5.1,
+  Opus 5.5 and 5, Sonnet 5.5 and 5, Haiku 5.5 and 4.5.
+- A chat saved with a specific model keeps it. In Claude Code 2.1.354 the aliases mean the newest
+  models (`opus` is Opus 5.6, `sonnet` is Sonnet 5.6, `fable` is Fable 5.2), so a chat that uses an
+  alias or the default model from settings.json runs the newer model when its process next starts.
+
+### Automatic model switches shown clearly
+
+- When Claude Code moves a chat to another model by itself, the chat shows a large amber card at
+  that point with both models, the reason and how long it lasts. This covers a refused request sent
+  again on another model, a model that is overloaded, retired or not allowed (for that turn), and a
+  model that needs usage credits. Previously only refusals appeared, as a plain warning line.
+- The chat's latest switch is also pinned above the conversation. It stays in view while scrolling,
+  across chat switches and restarts, until it is closed or a model is chosen; after a refusal it
+  offers to switch back.
+- The switch is recorded by the session host. Updating the window keeps the running host and its
+  chats; until ClaudeGUI is fully quit and reopened, refusals are pinned from the loaded part of
+  the chat and the other two kinds are not yet shown.
+
 ## 1.0.81 — 2026-12-18
 
 ### Idle compaction on by default

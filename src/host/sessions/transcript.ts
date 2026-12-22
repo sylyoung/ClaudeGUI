@@ -22,6 +22,7 @@ import type {
   TurnStats,
   UserChatMessage
 } from '@shared/types'
+import { modelSwitchOf } from '@shared/modelSwitch'
 
 let toolResultMaxChars = 60_000
 
@@ -825,8 +826,14 @@ export class TranscriptState {
         this.addRecap(id, String(s.content ?? ''), ts)
         break
       case 'model_refusal_fallback':
-        add('warning', String(s.content ?? `Model refusal: retried on ${s.fallback_model}`))
+      case 'model_fallback':
+      case 'model_consent_fallback': {
+        // Claude Code answered with another model than the chat's own; the window draws the row as
+        // a switch from one model to the other and pins the chat's latest one above the chat.
+        const modelSwitch = modelSwitchOf(s, id, ts)
+        add('warning', String(s.content ?? `Claude Code switched to ${s.fallback_model ?? s.fallbackModel ?? 'another model'}`), modelSwitch && { modelSwitch })
         break
+      }
       case 'model_refusal_no_fallback':
         add('warning', String(s.content ?? 'The model refused this request.'))
         break

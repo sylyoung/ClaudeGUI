@@ -11,6 +11,7 @@ import { isComposing } from '@/lib/keys'
 import { openFileFromClick } from '@/lib/openFiles'
 import { decodeModelChoice, encodeModelChoice, providerModelLabel, providerModelOptions } from '@/lib/providers'
 import { claudeModelOptions } from '@/lib/models'
+import { dismissedWith, pinnedModelSwitch } from '@/lib/modelSwitch'
 import { MessageList } from './MessageList'
 import { FindBox } from './FindBox'
 import { useChatFind } from './useChatFind'
@@ -18,6 +19,7 @@ import { StateMark } from '../common/StateMark'
 import { Composer } from './Composer'
 import { FastSwitch } from './FastSwitch'
 import { ContextBar } from './ContextBar'
+import { ModelSwitchBanner } from './ModelSwitchBanner'
 import { ChatProvider, type ChatCtx } from './ChatContext'
 import { ContextMenu, type MenuItem } from '../common/ContextMenu'
 import { RewindDialog } from '../dialogs/RewindDialog'
@@ -113,6 +115,12 @@ function useDirInfo(cwd: string, status: string | undefined): DirInfo | null {
 export function ChatView({ record, live }: { record: SessionRecord; live: SessionLiveState | undefined }) {
   const messages = useStore((s) => s.messages[record.id] ?? EMPTY_MESSAGES)
   const loaded = useStore((s) => Boolean(s.historyLoaded[record.id]))
+  const dismissedSwitches = useStore((s) => s.settings?.dismissedModelSwitches)
+  const modelSwitch = useMemo(() => pinnedModelSwitch(record, messages, dismissedSwitches), [record, messages, dismissedSwitches])
+  const closeModelSwitch = useCallback((id: string) => {
+    const st = useStore.getState()
+    void st.setSettings({ dismissedModelSwitches: dismissedWith(st.settings?.dismissedModelSwitches, id) })
+  }, [])
   // A chat is loaded from the end of its transcript; anything above 0 means there is more of it
   // in the file, which is read when the chat is scrolled to the top. Where the window's rows begin
   // is its own (store.rowsFrom); a session host of 1.0.54 or older keeps it in the live state.
@@ -537,7 +545,7 @@ export function ChatView({ record, live }: { record: SessionRecord; live: Sessio
           </div>
         )}
         <div className="chat-config">
-          <PopupSelect className={isFlagshipModel(live?.model || record.model || record.lastModel) ? 'flagship' : ''} icon={<ModelIcon model={live?.model || record.model || record.lastModel} />} label="model" value={currentModel} options={modelOptions} tip="Model for this chat's next turns: a Claude model, or one from another provider (GPT via Codex, DeepSeek, Kimi...). Switching to another provider restarts Claude Code and continues the conversation there." onChange={(v) => { const c = decodeModelChoice(v); window.api.sessions.setModel(record.id, c.model, c.provider).catch(fail) }} minWidth={340} />
+          <PopupSelect className={isFlagshipModel(live?.model || record.model || record.lastModel) ? 'flagship' : ''} icon={<ModelIcon model={live?.model || record.model || record.lastModel} />} label="model" value={currentModel} options={modelOptions} tip="Model for this chat's next turns: a Claude model, or one from another provider (GPT via Codex, DeepSeek, Kimi...). Switching to another provider restarts Claude Code and continues the conversation there." onChange={(v) => { const c = decodeModelChoice(v); window.api.sessions.setModel(record.id, c.model, c.provider).then(() => modelSwitch && closeModelSwitch(modelSwitch.id)).catch(fail) }} minWidth={340} />
           <PopupSelect label="permissions" value={live?.permissionMode ?? record.permissionMode} options={modeOptions} tip="Permission mode: what Claude may do without asking. The list explains every mode." onChange={(v) => window.api.sessions.setPermissionMode(record.id, v as PermissionMode).catch(fail)} minWidth={380} />
           <PopupSelect label="effort" value={record.effort ?? ''} options={effortOptions} tip="Effort level: how much reasoning the model spends per turn (higher = slower, more thorough)" onChange={(v) => window.api.sessions.setEffort(record.id, v as EffortLevel | '').catch(fail)} minWidth={280} />
           <FastSwitch record={record} live={live} providers={providers} onError={fail} />
@@ -599,6 +607,14 @@ export function ChatView({ record, live }: { record: SessionRecord; live: Sessio
           <span className="spacer" />
           <ContextBar sessionId={record.id} live={live} />
         </div>
+        {modelSwitch && (
+          <ModelSwitchBanner
+            pin={modelSwitch}
+            record={record}
+            onSwitchBack={(model) => window.api.sessions.setModel(record.id, model).then(() => closeModelSwitch(modelSwitch.id)).catch(fail)}
+            onClose={() => closeModelSwitch(modelSwitch.id)}
+          />
+        )}
         <div className="messages-wrap">
           {find.olderView ? (
             <MessageList

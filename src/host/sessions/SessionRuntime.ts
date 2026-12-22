@@ -51,6 +51,7 @@ import { resumePointBefore } from './branch'
 import { readTranscriptIndex } from './transcriptIndex'
 import { projectDirFor } from './paths'
 import { splitList } from '@shared/util'
+import { modelSwitchOf } from '@shared/modelSwitch'
 import { IDLE_COMPACTION_MIN_TOKENS_ENV, configPatch, configValueAt, sameConfig, sessionConfig, setConfigValue, startupResets, validateClaudeConfig, type ConfigValues, type NativeConfigSnapshot } from '@shared/claudeConfig'
 import { idleCompactionCache, idleCompactionPlan, idleCompactionRequestSettingsChanged, idleCompactionRequestSettingsKey } from './idleCompaction'
 
@@ -1922,6 +1923,8 @@ export class SessionRuntime {
     this.noteConfig(['model'], model || undefined)
     this.record.provider = next
     this.live.model = model || undefined
+    // A model chosen by the user ends what Claude Code's last switch said about the chat's model.
+    this.record.modelSwitch = undefined
     // What Claude Code said about fast mode was about the model before; it says it again after a turn.
     this.live.fastModeState = undefined
     this.live.fastModeReason = undefined
@@ -2496,6 +2499,21 @@ export class SessionRuntime {
       case 'task_notification': {
         const id = String(s.task_id)
         if (this.tasks.delete(id)) this.live.backgroundTasks = [...this.tasks.values()]
+        this.transcript.apply(msg, ts)
+        break
+      }
+      case 'model_refusal_fallback':
+      case 'model_fallback':
+      case 'model_consent_fallback': {
+        // Claude Code moved the chat to another model by itself. The chat keeps the latest such
+        // switch so the window can pin it above the conversation until the user closes it, however
+        // far back in the chat the notice lies; a subagent's own fallback leaves the chat's model.
+        const view = typeof s.uuid === 'string' && s.uuid ? modelSwitchOf(s, s.uuid, ts) : undefined
+        if (view && view.lasts !== 'reply') {
+          this.record.modelSwitch = view
+          this.deps.saveRecord(this.record)
+          this.deps.log(`[session ${this.id}] Claude Code switched the model by itself: ${view.from} -> ${view.to} (${view.cause}, ${view.lasts})`)
+        }
         this.transcript.apply(msg, ts)
         break
       }

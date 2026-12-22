@@ -52,6 +52,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   defaultCwd: '',
   sendWithEnter: true,
   recentDirectories: [],
+  dismissedModelSwitches: [],
   // Appearance
   theme: 'system',
   accent: 'system',
