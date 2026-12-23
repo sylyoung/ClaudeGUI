@@ -831,7 +831,7 @@ export class SessionRuntime {
     }
     this.runAs = launch?.fast ? { run: launch.runModel, model: launch.model } : null
     const env = launch ? launch.env : await this.deps.getEnv()
-    this.idleCompactionEnv = Object.fromEntries(['DISABLE_COMPACT', 'DISABLE_AUTO_COMPACT', IDLE_COMPACTION_MIN_TOKENS_ENV].map((key) => [key, env[key]]))
+    this.idleCompactionEnv = Object.fromEntries(['DISABLE_COMPACT', IDLE_COMPACTION_MIN_TOKENS_ENV].map((key) => [key, env[key]]))
     let resume = false
     try {
       const info = await getSessionInfo(this.record.claudeSessionId, { dir: this.record.cwd })

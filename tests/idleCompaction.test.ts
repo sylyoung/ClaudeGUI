@@ -100,19 +100,25 @@ test('cache eligibility comes from the native warm one-hour report, not the conf
   for (const text of ['', report('1s', '5m'), report('1s').replace('warm', 'cold'), report('60m 0s'), report('unknown'), 'Prompt cache (main): no prompt caching reported by the API']) assert.equal(idleCompactionCache(text, now), null)
 })
 
-test('idle compaction is on unless a scope turns it off, and respects native compaction disable settings', () => {
+test('idle compaction is on unless a scope turns it off, keeps running with automatic compaction off, and stops when /compact is disabled', () => {
   const now = 10_000_000
   const cache = { activityAt: now - IDLE_COMPACTION_AFTER_MS, expiresAt: now + 360000 }
   assert.equal(idleCompactionPlan({}, {}, cache, context, now).status, 'ready')
   assert.deepEqual(idleCompactionPlan({}, {}, cache, context, now), idleCompactionPlan({ idleCompaction: true }, {}, cache, context, now))
   assert.equal(idleCompactionPlan({ idleCompaction: false }, {}, cache, context, now).status, 'off')
-  assert.equal(idleCompactionPlan({ autoCompactEnabled: false }, {}, cache, context, now).status, 'waiting')
-  assert.equal(idleCompactionPlan({ idleCompaction: true, autoCompactEnabled: false }, {}, cache, context, now).status, 'waiting')
-  for (const key of ['DISABLE_COMPACT', 'DISABLE_AUTO_COMPACT']) {
-    assert.equal(idleCompactionPlan({ idleCompaction: true }, { [key]: '1' }, cache, context, now).status, 'waiting')
-    assert.equal(idleCompactionPlan({ idleCompaction: true, env: { [key]: 'true' } }, {}, cache, context, now).status, 'waiting')
-    assert.equal(idleCompactionPlan({ idleCompaction: true, env: { [key]: '0' } }, { [key]: '1' }, cache, context, now).status, 'waiting')
-  }
+  assert.equal(idleCompactionPlan({ idleCompaction: false, autoCompactEnabled: false }, {}, cache, context, now).status, 'off')
+  // Automatic compaction off leaves /compact working, so the scheduled /compact still runs.
+  assert.equal(idleCompactionPlan({ autoCompactEnabled: false }, {}, cache, context, now).status, 'ready')
+  assert.equal(idleCompactionPlan({ idleCompaction: true, autoCompactEnabled: false }, {}, cache, context, now).status, 'ready')
+  assert.equal(idleCompactionPlan({ idleCompaction: true }, { DISABLE_AUTO_COMPACT: '1' }, cache, context, now).status, 'ready')
+  assert.equal(idleCompactionPlan({ idleCompaction: true, env: { DISABLE_AUTO_COMPACT: 'true' } }, {}, cache, context, now).status, 'ready')
+  const timed = { ...context, cacheRequired: false, lastTurnEndedAt: now - IDLE_COMPACTION_AFTER_MS, lastInteractionAt: now - IDLE_COMPACTION_AFTER_MS }
+  assert.equal(idleCompactionPlan({ autoCompactEnabled: false }, {}, null, timed, now).status, 'ready')
+  // DISABLE_COMPACT also blocks /compact.
+  assert.equal(idleCompactionPlan({ idleCompaction: true }, { DISABLE_COMPACT: '1' }, cache, context, now).status, 'waiting')
+  assert.equal(idleCompactionPlan({ idleCompaction: true, env: { DISABLE_COMPACT: 'true' } }, {}, cache, context, now).status, 'waiting')
+  assert.equal(idleCompactionPlan({ idleCompaction: true, env: { DISABLE_COMPACT: '0' } }, { DISABLE_COMPACT: '1' }, cache, context, now).status, 'waiting')
+  assert.equal(idleCompactionPlan({ autoCompactEnabled: false }, { DISABLE_COMPACT: '1' }, null, timed, now).status, 'waiting')
 })
 
 test('idle minimum defaults to 200000 and follows the native 100000-token floor', () => {
@@ -170,8 +176,10 @@ test('timed providers retain settings, context, busy and rate-limit guards, and 
   assert.equal(scheduled.status, 'scheduled')
   assert.match(scheduled.reason, /fast-mode plan usage/)
   assert.doesNotMatch(idleCompactionPlan({ idleCompaction: true }, {}, null, timed, now).reason, /fast/)
-  assert.equal(idleCompactionPlan({ idleCompaction: true, autoCompactEnabled: false }, {}, null, timed, now).status, 'waiting')
-  for (const key of ['DISABLE_COMPACT', 'DISABLE_AUTO_COMPACT']) assert.equal(idleCompactionPlan({ idleCompaction: true }, { [key]: '1' }, null, timed, now).status, 'waiting')
+  // Automatic compaction off leaves the scheduled /compact running; DISABLE_COMPACT blocks /compact itself.
+  assert.equal(idleCompactionPlan({ idleCompaction: true, autoCompactEnabled: false }, {}, null, timed, now).status, 'ready')
+  assert.equal(idleCompactionPlan({ idleCompaction: true }, { DISABLE_AUTO_COMPACT: '1' }, null, timed, now).status, 'ready')
+  assert.equal(idleCompactionPlan({ idleCompaction: true }, { DISABLE_COMPACT: '1' }, null, timed, now).status, 'waiting')
 })
 
 test('idle-only edits preserve a cache while request-setting changes invalidate it', () => {
@@ -704,7 +712,8 @@ test('native compaction and provider idle scheduling produce boundaries against 
     const f = fixture('codex')
     q = query({ prompt, options: {
       cwd: f.record.cwd, sessionId: f.record.claudeSessionId, settingSources: [], persistSession: false, maxTurns: 1,
-      settings: { idleCompaction: true, fastMode: false, autoCompactEnabled: true, autoMemoryEnabled: false, promptSuggestionEnabled: false, promptCacheTtl: '5m' },
+      // Automatic compaction off: the host's scheduled /compact must still run (idle compaction as the only automatic compaction).
+      settings: { idleCompaction: true, fastMode: false, autoCompactEnabled: false, autoMemoryEnabled: false, promptSuggestionEnabled: false, promptCacheTtl: '5m' },
       env: { ...process.env, ANTHROPIC_API_KEY: 'synthetic-test-key', ANTHROPIC_BASE_URL: `http://127.0.0.1:${address.port}`, DISABLE_TELEMETRY: '1', DISABLE_ERROR_REPORTING: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' }
     } })
     f.internal.q = q

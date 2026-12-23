@@ -66,7 +66,9 @@ repository (ClaudeGUI → Check for Updates…).
   session host from 1.0.64 or later. Detected secrets are hidden in the editor but remain in local
   JSON storage, so prefer credential helpers rather than storing secret values directly.
 - **Idle compaction**: on by default, as in Claude Code; setting **Idle compaction → Off** in
-  `/config idle` or Chat settings, in any scope, stops it. ClaudeGUI schedules Claude Code's native
+  `/config idle` or Chat settings, in any scope, stops it. It keeps running when **Automatic compaction** is
+  off (session hosts from 1.0.86), so idle compaction can be the only automatic compaction;
+  `DISABLE_COMPACT`, which also blocks `/compact`, stops both. ClaudeGUI schedules Claude Code's native
   `/compact`, with a default 200,000-token minimum. Claude chats run at about 54 minutes only with a
   reported warm one-hour prompt cache; cold/five-minute caches and missed cache windows are skipped.
   GPT and other providers instead use 54 minutes from the latest finished turn or interaction in

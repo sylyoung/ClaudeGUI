@@ -78,8 +78,10 @@ export function idleCompactionPlan(
   const state = (status: IdleCompactionState['status'], reason: string, nextAt?: number): IdleCompactionState => ({ status, reason, minimumTokens, nextAt })
   // Claude Code's own default: on unless a settings scope turns it off.
   if (settings.idleCompaction === false) return state('off', 'Idle compaction is off because this chat or an inherited settings scope sets it to Off.')
+  // Turning automatic compaction off (autoCompactEnabled, DISABLE_AUTO_COMPACT) leaves /compact working,
+  // and idle compaction is a scheduled /compact, so it keeps running. DISABLE_COMPACT also blocks /compact.
   const disabled = (key: string) => [env[key], configValueAt(settings, ['env', key])].some((value) => /^(1|true|yes|on)$/i.test(String(value ?? '')))
-  if (settings.autoCompactEnabled === false || disabled('DISABLE_COMPACT') || disabled('DISABLE_AUTO_COMPACT')) return state('waiting', 'Compaction is disabled by Claude Code settings or the process environment.')
+  if (disabled('DISABLE_COMPACT')) return state('waiting', 'DISABLE_COMPACT is set in Claude Code settings or the process environment; it also blocks /compact.')
   if (context.busy) return state('waiting', 'Waiting for the chat, its queue and permissions to become idle.')
   // Claude's fast mode draws paid usage credits. Another provider's fast model uses its plan's usage.
   if (context.fastMode && context.cacheRequired) return state('waiting', 'Idle compaction does not start paid fast-mode requests. Turn fast mode off to allow it.')

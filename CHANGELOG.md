@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.0.86 — 2026-12-23
+
+### Idle compaction keeps running with automatic compaction off
+
+- Claude Code compacts a chat by itself once its context passes a threshold. With the "auto" window
+  of Claude Code 2.1.354 that happens at about 370k tokens of a model's 1M. Turning that off
+  (**Automatic compaction → Off**, `autoCompactEnabled: false`) also stopped ClaudeGUI's idle
+  compaction, because the session host copied Claude Code's own rule that idle compaction needs
+  automatic compaction. So idle compaction could not be the only automatic compaction.
+- Idle compaction now keeps running when automatic compaction is off, whether through the setting
+  or `DISABLE_AUTO_COMPACT`. It schedules Claude Code's own `/compact`, which keeps working in both
+  cases. `DISABLE_COMPACT` still stops it, since that also blocks `/compact`. **Idle compaction →
+  Off** stops it as before.
+- The **Automatic compaction** setting now says what turning it off does: idle compaction keeps
+  running, and a chat that reaches its context limit stops with Claude Code's "Context limit
+  reached" until `/compact` is run.
+- This runs in the session host, so it takes effect once the session host has restarted with this
+  version. ClaudeGUI replaces the session host by itself when no chat is running.
+
 ## 1.0.85 — 2026-12-22
 
 ### Context shown against the model's window after a compaction
