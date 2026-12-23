@@ -4,7 +4,7 @@ import type { SessionLiveState } from '@shared/types'
 import { useStore } from '@/store'
 import { Popover } from '../common/Popover'
 import { formatDuration, formatTokens, relativeTime } from '@/lib/format'
-import { barScale, compactionPoint, CONTEXT_COLOUR_RULE, contextLevel, contextPercent, contextWindowOf } from '@/lib/tasks'
+import { AUTO_COMPACT_OFF_NOTE, barScale, compactionPoint, CONTEXT_COLOUR_RULE, contextLevel, contextPercent, contextWindowOf, noCompactionPointNote } from '@/lib/tasks'
 
 /** Context-window usage bar for the chat toolbar; click for the /context breakdown. */
 export function ContextBar({ sessionId, live }: { sessionId: string; live: SessionLiveState | undefined }) {
@@ -24,7 +24,9 @@ export function ContextBar({ sessionId, live }: { sessionId: string; live: Sessi
     ? `Claude Code compacts this chat at ${formatTokens(point.at)} tokens${
         point.autoWindow ? `: its "auto" window of ${formatTokens(point.autoWindow)} (/autocompact changes it)` : point.ahead ? `; past 200k tokens its "auto" window lowers that to ${formatTokens(point.ahead)} (/autocompact changes it)` : ''
       }.`
-    : ''
+    : cu?.autoCompactEnabled === false
+      ? AUTO_COMPACT_OFF_NOTE
+      : ''
   // A compaction reports nothing at all while it runs — measured 2026-09-13: "compacting" at 0 s,
   // the same word again at 30 s (Claude Code repeating itself), and the boundary 41.8 s in, with
   // no output in between. So the bar times the wait instead of showing a percentage nobody sends;
@@ -110,7 +112,7 @@ export function ContextBar({ sessionId, live }: { sessionId: string; live: Sessi
             ) : (
               <div className="faint">The per-category breakdown appears once the session process is running.</div>
             )}
-            <div className="u-footer faint">{pointText || 'Claude Code compacts automatically when the window fills up.'} {CONTEXT_COLOUR_RULE}</div>
+            <div className="u-footer faint">{pointText || noCompactionPointNote(live)} {CONTEXT_COLOUR_RULE}</div>
           </div>
         </Popover>
       )}

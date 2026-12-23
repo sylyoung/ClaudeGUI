@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.0.87 — 2026-12-23
+
+### Context bar and setting text with automatic compaction off
+
+- With automatic compaction off, the context bar's details said "Claude Code compacts automatically
+  when the window fills up." They now say that automatic compaction is off, that `/compact` frees
+  space (idle compaction runs it when it is on), and that near the full window Claude Code refuses
+  new prompts with "Prompt is too long". The session host now keeps Claude Code's report of whether
+  it compacts the chat automatically. Where no report has come yet, the details claim nothing.
+- The **Automatic compaction** setting said a full chat stops with "Context limit reached". That is
+  the terminal's wording; in ClaudeGUI chats Claude Code answers "Prompt is too long", near the
+  model's full window. Measured offline with Claude Code 2.1.354 and automatic compaction off:
+  turns at 450k and 700k tokens went through, a prompt at 995k was refused, and `/compact` then
+  worked.
+- The context bar part shows once the session host has restarted with this version.
+
 ## 1.0.86 — 2026-12-23
 
 ### Idle compaction keeps running with automatic compaction off

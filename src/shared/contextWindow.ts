@@ -81,6 +81,7 @@ export function contextUsageView(r: ReportedContextUsage, chatModel: string | nu
     categories: r.categories.map((c) => ({ name: c.name, tokens: c.tokens, color: c.color, kind: c.isDeferred ? 'deferred' : undefined })),
     checkedAt
   }
+  if (typeof r.isAutoCompactEnabled === 'boolean') view.autoCompactEnabled = r.isAutoCompactEnabled
   if (r.isAutoCompactEnabled && positive(r.autoCompactThreshold)) view.autoCompactThreshold = r.autoCompactThreshold
   if (positive(r.autoWindow)) view.autoWindow = r.autoWindow as number
   if (positive(r.autoWindowAhead)) view.autoWindowAhead = r.autoWindowAhead as number

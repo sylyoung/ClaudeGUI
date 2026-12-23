@@ -6,13 +6,33 @@ import { test } from 'node:test'
 import { query, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import type { SessionLiveState } from '../src/shared/types'
 import { contextUsageView, modelWindowFromResult, shownContextWindow } from '../src/shared/contextWindow'
-import { compactionPoint, contextLevel, contextPercent, contextWindowOf } from '../src/renderer/src/lib/tasks'
+import { AUTO_COMPACT_OFF_NOTE, compactionPoint, contextLevel, contextPercent, contextWindowOf, noCompactionPointNote } from '../src/renderer/src/lib/tasks'
 
 const root = process.env.CONFIGURATION_TEST_ROOT!
 if (!root) throw new Error('Run through scripts/test-configuration.mjs --context-window')
 
 const live = (over: Partial<SessionLiveState>): SessionLiveState => ({ id: 'fixture', processAlive: true, status: 'idle', model: 'claude-opus-5-6', ...over }) as unknown as SessionLiveState
 const usage = (totalTokens: number, maxTokens: number, percentage: number, extra: Record<string, unknown> = {}) => ({ totalTokens, maxTokens, percentage, model: 'claude-opus-5-6', categories: [], checkedAt: 0, ...extra })
+
+test('the view keeps whether Claude Code compacts automatically, and the bar says so when it is off', () => {
+  const base = { totalTokens: 450_010, maxTokens: 1_000_000, rawMaxTokens: 1_000_000, percentage: 45, categories: [] }
+  // As Claude Code 2.1.354 reports it with autoCompactEnabled false (measured offline): no threshold, the model's 1M.
+  const off = contextUsageView({ ...base, isAutoCompactEnabled: false, autoCompactThreshold: 967_000 }, 'claude-opus-5-6', 1)
+  assert.equal(off.autoCompactEnabled, false)
+  assert.equal(off.autoCompactThreshold, undefined)
+  const on = contextUsageView({ ...base, isAutoCompactEnabled: true, autoCompactThreshold: 967_000 }, 'claude-opus-5-6', 1)
+  assert.equal(on.autoCompactEnabled, true)
+  assert.equal(on.autoCompactThreshold, 967_000)
+  assert.equal(contextUsageView(base, 'claude-opus-5-6', 1).autoCompactEnabled, undefined)
+  assert.equal(compactionPoint(live({ contextUsage: off })), undefined)
+  assert.equal(noCompactionPointNote(live({ contextUsage: off })), AUTO_COMPACT_OFF_NOTE)
+  assert.match(AUTO_COMPACT_OFF_NOTE, /Automatic compaction is off/)
+  assert.match(AUTO_COMPACT_OFF_NOTE, /Prompt is too long/)
+  // A session host before 1.0.87 does not say; the bar then claims nothing about automatic compaction.
+  const unknown = noCompactionPointNote(live({ contextUsage: contextUsageView(base, 'claude-opus-5-6', 1) }))
+  assert.equal(unknown, 'Claude Code has not reported where it compacts this chat.')
+  assert.equal(noCompactionPointNote(undefined), unknown)
+})
 
 test("the chat's own model is read from a turn result; other models and bad values are not", () => {
   const modelUsage = {
@@ -125,6 +145,7 @@ test("native: Claude Code's auto window lowers its own measure, the turn result 
     assert.equal(compacted.maxTokens, 400_000)
     assert.equal(compacted.autoWindow, 400_000)
     assert.equal(compacted.autoCompactThreshold, 367_000)
+    assert.equal(compacted.autoCompactEnabled, true)
     assert.deepEqual(state.modelWindow, { model: 'claude-opus-5-6', tokens: 1_000_000 })
     assert.equal(contextWindowOf(state), 1_000_000)
     assert.ok(contextPercent(state)! <= 2, `after /compact: ${contextPercent(state)}% (Claude Code says ${compacted.percentage}%)`)

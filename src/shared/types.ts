@@ -914,6 +914,8 @@ export interface ContextUsageView {
   checkedAt: number
   /** Where Claude Code compacts this chat automatically, in tokens; absent when auto-compact is off. */
   autoCompactThreshold?: number
+  /** Whether Claude Code compacts this chat automatically (its isAutoCompactEnabled); absent from session hosts before 1.0.87. */
+  autoCompactEnabled?: boolean
   /** The lower window Claude Code's "auto" setting gives this chat now (its autoWindow). */
   autoWindow?: number
   /** The lower window "auto" will give it once the conversation passes 200k tokens (its autoWindowAhead). */

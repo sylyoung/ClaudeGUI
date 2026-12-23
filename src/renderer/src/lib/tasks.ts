@@ -56,6 +56,14 @@ export function compactionPoint(live: SessionLiveState | undefined): { at: numbe
   return { at: cu.autoCompactThreshold, autoWindow: lowered ? cu.autoWindow ?? cu.maxTokens : undefined, ahead: !lowered ? cu.autoWindowAhead : undefined }
 }
 
+/** Said when Claude Code reports that it does not compact this chat automatically. */
+export const AUTO_COMPACT_OFF_NOTE = 'Automatic compaction is off. /compact frees space, and idle compaction runs it when it is on. Near the full window Claude Code refuses new prompts with “Prompt is too long”.'
+
+/** The context bar's line about automatic compaction when Claude Code reports no compaction point. */
+export function noCompactionPointNote(live: SessionLiveState | undefined): string {
+  return live?.contextUsage?.autoCompactEnabled === false ? AUTO_COMPACT_OFF_NOTE : 'Claude Code has not reported where it compacts this chat.'
+}
+
 /** Tokens in the context, as far as the session has reported them. */
 export function contextTokens(live: SessionLiveState | undefined): number | undefined {
   return live?.contextUsage?.totalTokens ?? live?.contextTokens
