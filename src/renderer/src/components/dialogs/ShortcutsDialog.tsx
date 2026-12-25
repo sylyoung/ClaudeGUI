@@ -22,7 +22,7 @@ const GROUPS: { title: string; rows: [string, string][] }[] = [
   {
     title: 'The running turn',
     rows: [
-      ['esc', 'Stop the turn that is running. The prompt goes back into the input box so you can change it and send it again.'],
+      ['esc', 'Stop the turn that is running. Messages waiting in the queue are then sent at once. With none waiting and nothing answered yet, your prompt goes back into the empty input box.'],
       ['esc esc', 'Rewind: pick one of your earlier prompts; everything after it is removed from the chat, and the next window asks whether the files should be put back as well.'],
       ['⇧⇥', 'Next permission mode: ask before risky actions → accept file edits → read-only planning.'],
       ['⌘.', 'Stop the turn that is running (also in the Session menu).'],

@@ -3,6 +3,7 @@ import { ArrowUp, ImagePlus, Keyboard, Square, X } from 'lucide-react'
 import type { ImageAttachment, SessionLiveState, SlashCommandView } from '@shared/types'
 import { useStore } from '@/store'
 import { isComposing } from '@/lib/keys'
+import { stopTip } from '@/lib/stoppedPrompts'
 import { mergeHandoffNote } from '@shared/handoffNote'
 
 interface Props {
@@ -94,9 +95,10 @@ export function Composer({ sessionId, live, onSend, onInterrupt }: Props) {
     }
   }
 
-  // Prompts of an interrupted turn come back into the box (see store.interruptSession).
+  // Prompts put back into the box by a rewind, a stopped turn, etc. (see store.composerRestore). A
+  // stopped turn's prompt never joins a text you are already writing.
   useEffect(() => {
-    if (!restore) return
+    if (!restore || (restore.onlyIfEmpty && (text.trim() || images.length))) return
     setText((t) => (t.trim() ? `${t}\n\n${restore.text}` : restore.text))
     if (restore.images.length) setImages((imgs) => [...imgs, ...restore.images])
     setTimeout(() => ref.current?.focus(), 0)
@@ -449,11 +451,11 @@ export function Composer({ sessionId, live, onSend, onInterrupt }: Props) {
           </span>
           <span className="spacer" />
           {busy && (
-            <button className="btn danger sm" onClick={onInterrupt} data-tip="Stop the current turn (⌘.). The prompt you sent goes back into this box so you can edit and resend it.">
+            <button className="btn danger sm" onClick={onInterrupt} data-tip={stopTip(live?.queuedCount)}>
               <Square size={12} /> Stop
             </button>
           )}
-          <button className="btn primary sm" onClick={submit} disabled={!text.trim() && !images.length} data-tip={busy ? 'Queue this message; it is sent when the current turn ends' : 'Send the message'}>
+          <button className="btn primary sm" onClick={submit} disabled={!text.trim() && !images.length} data-tip={busy ? 'Queue this message; it is sent when the current turn ends, or at once when you press Stop' : 'Send the message'}>
             <ArrowUp size={14} /> {busy ? 'Queue' : 'Send'}
           </button>
         </div>

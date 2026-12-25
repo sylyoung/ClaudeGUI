@@ -103,8 +103,9 @@ repository (ClaudeGUI → Check for Updates…).
   stash, "Initialize repository" and "Publish to GitHub…" (through the `gh` CLI).
 - **Composer**: Enter to send (configurable), Shift+Enter for newline, `/` slash-command menu
   (your skills and built-ins, best matches first), image paste/drop, per-session drafts, message
-  queueing while a turn is running, a clear (×) button, and a Stop button (`⌘.`) that puts the
-  interrupted prompt back into the box.
+  queueing while a turn is running, a clear (×) button, and a Stop button (`⌘.`) that works like
+  Escape in the terminal: queued messages are sent at once, and a prompt that nothing has answered
+  yet goes back into the empty box.
 - **Model / permission mode / effort** switchable per session at any time; the option lists show the
   full names (model id, "acceptEdits — accept file edits automatically", "xhigh — extra high"…).
 - **Automatic model switches you cannot miss**: when Claude Code moves a chat to another model by

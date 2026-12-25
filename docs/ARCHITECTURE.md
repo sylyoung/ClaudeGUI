@@ -263,6 +263,15 @@ the time each prompt was sent rather than by its position in the chat. The secon
 registered prompt is moved down to its answer: without it, ↑ would offer the prompt already being
 answered instead of the one still waiting below it.
 
+Stopping a turn (`interrupt`) leaves the CLI's queue alone: the control response lists the waiting
+prompts under `still_queued`, and right after the interrupted result the CLI takes all of them in one
+turn (`started` frames). So the window must not offer them again. `lib/stoppedPrompts.ts` decides what
+goes back into the input box, with the rules of Escape in the terminal chat (2.1.354): nothing while a
+prompt waits, nothing once the prompt has an answer (text or a tool; thinking does not count), else the
+prompt, and only into an empty box (`composerRestore.onlyIfEmpty`). `sentQueue` in the store keeps the
+waiting prompts when a turn ends, so a second Stop still knows them. `npm run test:stop-queued` runs the
+bundled Claude Code against a local stand-in for the API.
+
 ## Going from one prompt to the next (1.0.60, 1.0.61)
 Three buttons in one column in the chat's bottom-right corner (`MessageList`, `.jump-nav`): ↑ your
 previous prompt, ↓ your next prompt, and the latest message. All three are always there, each in its

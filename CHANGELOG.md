@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.0.88 — 2026-12-25
+
+### Stop sends the messages waiting in the queue
+
+- Stopping a turn (the red **Stop** button, Escape or `⌘.`) copied every prompt of that turn, the
+  queued ones included, into the input box. Claude Code keeps its queue when a turn is stopped and
+  sends the waiting messages at once, so a queued message was answered and also stood in the box,
+  where sending it again would have sent it twice.
+- Stop now does what Escape does in the terminal chat (measured with Claude Code 2.1.354):
+  - messages waiting in the queue are sent as soon as the turn has stopped, and the box stays as it is;
+  - with none waiting and an answer already begun, the box stays as it is (`↑` recalls the prompt);
+  - with none waiting and nothing answered yet, the prompt goes back into the box, but only when the
+    box is empty. It used to be added below a text you were writing.
+- The Stop button's hover text says when it will also send queued messages.
+- This is in the window only, so it works with the session host that is already running.
+
 ## 1.0.87 — 2026-12-23
 
 ### Context bar and setting text with automatic compaction off

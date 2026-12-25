@@ -8,6 +8,7 @@ import { PopupSelect, type PopupOption } from '../common/PopupSelect'
 import { GroupColorPicker } from '../common/GroupColorPicker'
 import { isDarkTheme } from '@/lib/theme'
 import { isComposing } from '@/lib/keys'
+import { stopTip } from '@/lib/stoppedPrompts'
 import { openFileFromClick } from '@/lib/openFiles'
 import { decodeModelChoice, encodeModelChoice, providerModelLabel, providerModelOptions } from '@/lib/providers'
 import { claudeModelOptions } from '@/lib/models'
@@ -592,7 +593,7 @@ export function ChatView({ record, live }: { record: SessionRecord; live: Sessio
             </span>
           )}
           {(status === 'running' || status === 'requires_action') && (
-            <button className="btn danger sm" onClick={onInterrupt} data-tip="Stop the current turn (⌘.). The prompt you sent goes back into the input box.">
+            <button className="btn danger sm" onClick={onInterrupt} data-tip={stopTip(live?.queuedCount)}>
               <Square size={11} /> Stop
             </button>
           )}

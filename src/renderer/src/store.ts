@@ -21,6 +21,7 @@ import type {
   UsageState
 } from '@shared/types'
 import { applyTheme } from './lib/theme'
+import { promptsToPutBack, stillWaiting } from './lib/stoppedPrompts'
 import { comparatorFor } from '@shared/util'
 import { emptyUsageState } from '@shared/defaults'
 import { rowPlace, trimLimit, withKeptChildren } from '@shared/rows'
@@ -90,13 +91,14 @@ interface State {
   groups: SessionGroup[]
   messages: Record<string, ChatMessage[]>
   /**
-   * Prompts sent during the current turn (restored into the composer when the turn is interrupted).
+   * Prompts sent during the current turn, and those still waiting for the next one. Stopping the turn
+   * puts the unanswered ones back into the composer unless one is waiting (lib/stoppedPrompts.ts).
    * `id` is the id the prompt has in the chat; it arrives with the answer of the send call, so it is
    * missing for the moment between pressing enter and the host answering.
    */
   sentQueue: Record<string, { id?: string; text: string; images: ImageAttachment[] }[]>
   /** Text to put back into the composer of a session (set by interruptSession). */
-  composerRestore: Record<string, { text: string; images: ImageAttachment[]; nonce: number }>
+  composerRestore: Record<string, { text: string; images: ImageAttachment[]; nonce: number; onlyIfEmpty?: boolean }>
   historyLoaded: Record<string, boolean>
   /**
    * Where the rows the window holds of a chat begin in its transcript file. Scrolling up reads the
@@ -148,7 +150,7 @@ interface State {
   selectSession: (id: string | undefined) => Promise<void>
   ensureHistory: (id: string) => Promise<void>
   send: (id: string, text: string, images?: { mediaType: string; data: string; name?: string }[]) => Promise<void>
-  /** Stop the current turn and put the prompts of that turn back into the composer. */
+  /** Stop the current turn; prompts waiting in the queue are then sent at once by Claude Code. */
   interruptSession: (id: string) => Promise<void>
   /** Cut a chat back to one of your prompts; the prompt text goes back into the input box. */
   rewind: (id: string, messageId: string, restoreFiles: boolean) => Promise<void>
@@ -389,7 +391,7 @@ export const useStore = create<State>((set, get) => ({
           // The command and model lists come only when they changed; otherwise the window's own stay.
           const state = e.keeps ? { ...e.state, ...Object.fromEntries(e.keeps.map((k) => [k, prev?.[k]])) } : e.state
           const patch: Partial<State> = { live: { ...s.live, [e.state.id]: state } }
-          if (wasBusy && nowQuiet && s.sentQueue[e.state.id]?.length) patch.sentQueue = { ...s.sentQueue, [e.state.id]: [] }
+          if (wasBusy && nowQuiet && s.sentQueue[e.state.id]?.length) patch.sentQueue = { ...s.sentQueue, [e.state.id]: stillWaiting(s.sentQueue[e.state.id], state.queuedIds ?? []) }
           return patch
         })
         break
@@ -563,14 +565,14 @@ export const useStore = create<State>((set, get) => ({
   },
 
   interruptSession: async (id) => {
-    const queued = get().sentQueue[id] ?? []
-    if (queued.length) {
-      const text = queued.map((q) => q.text).filter(Boolean).join('\n\n')
-      const images = queued.flatMap((q) => q.images)
-      set((s) => ({
-        sentQueue: { ...s.sentQueue, [id]: [] },
-        composerRestore: { ...s.composerRestore, [id]: { text, images, nonce: (s.composerRestore[id]?.nonce ?? 0) + 1 } }
-      }))
+    const sent = get().sentQueue[id] ?? []
+    const waiting = get().live[id]?.queuedIds ?? []
+    const back = promptsToPutBack(sent, waiting, get().messages[id] ?? [])
+    set((s) => ({ sentQueue: { ...s.sentQueue, [id]: stillWaiting(s.sentQueue[id] ?? [], waiting) } }))
+    if (back.length) {
+      const text = back.map((q) => q.text).filter(Boolean).join('\n\n')
+      const images = back.flatMap((q) => q.images)
+      set((s) => ({ composerRestore: { ...s.composerRestore, [id]: { text, images, nonce: (s.composerRestore[id]?.nonce ?? 0) + 1, onlyIfEmpty: true } } }))
     }
     try {
       await window.api.sessions.interrupt(id)
