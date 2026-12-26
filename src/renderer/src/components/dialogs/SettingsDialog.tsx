@@ -382,6 +382,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
                 </div>
               </Section>
               <Section title="Session indicators">
+                <Check label="Show the effort level beside the model name on each session in the sidebar" checked={draft.showEffortInSidebar} onChange={(v) => upd({ showEffortInSidebar: v })} />
                 <Check label="Show the context-window percentage on each session in the sidebar" checked={draft.showContextInSidebar} onChange={(v) => upd({ showContextInSidebar: v })} />
                 <Check label="Show background-task and subagent counts on each session in the sidebar" checked={draft.showTaskCountsInSidebar} onChange={(v) => upd({ showTaskCountsInSidebar: v })} />
               </Section>

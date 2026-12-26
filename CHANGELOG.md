@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.89 — 2026-12-26
+
+### Effort level of every chat in the sidebar
+
+- Each chat in the sidebar shows its effort level right after the model name ("Opus 5.6 xhigh"), in
+  grey, with `max` in bold. A chat with no level of its own shows `default`. It is the level set for
+  the chat, the same one its header shows, so chats that are not running show it too, and a change in
+  the header appears at once. The row's hover text says what the level means.
+- **Settings → Usage & status → Session indicators** has a switch for it, on by default. In a narrow sidebar
+  long chat names are cut a little earlier to make room.
+- This is in the window only, so it works with the session host that is already running.
+
 ## 1.0.88 — 2026-12-25
 
 ### Stop sends the messages waiting in the queue

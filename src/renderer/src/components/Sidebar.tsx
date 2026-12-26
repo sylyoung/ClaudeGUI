@@ -12,6 +12,7 @@ import { CONTEXT_COLOUR_RULE, contextLevel, contextPercent } from '@/lib/tasks'
 import { StateMark } from './common/StateMark'
 import { visualState } from '@/lib/sessionState'
 import { sessionMenuItems } from '@/lib/sessionMenu'
+import { EFFORT_LABELS, EFFORT_SHORT } from '@/lib/options'
 import { isDarkTheme } from '@/lib/theme'
 import { isComposing } from '@/lib/keys'
 
@@ -452,6 +453,7 @@ export function Sidebar() {
     const busy = bulkBusy[r.id]
     const modelName = sessionModelName(r, l, settings?.defaultModel)
     const modelId = sessionModelId(r, l, settings?.defaultModel)
+    const effort = r.effort ?? ''
     // What the chat itself has to say, in one line: Claude Code's recap of it while that is the
     // newest thing in it, and the last reply otherwise. The folder is not repeated here — for most
     // chats it is the chat's own name — and is in the right-click menu instead.
@@ -462,6 +464,7 @@ export function Sidebar() {
       r.title,
       `${vs.label}: ${vs.description}`,
       `model ${modelName}${l?.model ? ` (${l.model})` : r.model ? ` (${r.model})` : ''}`,
+      `effort ${EFFORT_LABELS[effort] ?? effort}`,
       shortenPath(r.cwd, appInfo?.homeDir),
       g ? `group ${g.name}` : 'no group',
       ...(snapshot ? [`${recap ? 'recap' : 'last reply'}: ${snapshot}`] : []),
@@ -522,10 +525,12 @@ export function Sidebar() {
                 </span>
                 {/* The model stands beside the chat's name: the logo of the company it comes from, then
                     its name in the ordinary text colour, in bold when it is that company's best model.
-                    The second line is left to the chat itself. */}
+                    The chat's effort level follows it, in grey, except "max", which stands out. The
+                    second line is left to the chat itself. */}
                 <span className={`model ${isFlagshipModel(modelId) ? 'flagship' : ''}`}>
                   <ModelIcon model={modelId} />
                   {modelName}
+                  {(settings?.showEffortInSidebar ?? true) && <span className={`effort ${effort === 'max' ? 'max' : ''}`}>{EFFORT_SHORT[effort] ?? effort}</span>}
                 </span>
               </>
             )}

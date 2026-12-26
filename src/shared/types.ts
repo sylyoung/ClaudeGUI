@@ -776,6 +776,7 @@ export interface AppSettings {
   usageSubscription: UsageProviderId
   showUsageStatus: boolean
   showContextInSidebar: boolean
+  showEffortInSidebar: boolean
   showTaskCountsInSidebar: boolean
 
   // ---- Updates

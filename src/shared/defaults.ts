@@ -95,6 +95,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   usageSubscription: 'claude',
   showUsageStatus: true,
   showContextInSidebar: true,
+  showEffortInSidebar: true,
   showTaskCountsInSidebar: true,
   // Updates
   updateRepo: DEFAULT_UPDATE_REPO,

@@ -22,8 +22,8 @@ repository (ClaudeGUI → Check for Updates…).
   Tasks…), each with a colour (automatic, changeable) shown as a rail along the group — and
   **Recent** — a Pinned section followed by every other session. Sessions are ordered by the time of
   **your last prompt**; Claude answering never moves them (a manual drag & drop order is optional).
-  Each row shows the chat name, the model under it (Fable 5.1, Opus 5…), the folder only while that
-  chat's folder panel is shown, the state or last message, unread count, **background-shell /
+  Each row shows the chat name, the model beside it (Fable 5.2, Opus 5.6…) with the chat's **effort
+  level**, the folder only while that chat's folder panel is shown, the state or last message, unread count, **background-shell /
   monitor count** (blue), **subagent count** (purple) and **context-window percentage**.
   Drag & drop (with a ghost that says what will happen) moves sessions between groups, pins them,
   reorders groups. ⌘-click / ⇧-click select several sessions for bulk start / stop / pin / archive /
